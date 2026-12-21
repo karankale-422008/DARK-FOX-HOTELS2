@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { DarkfoxLogo } from "@/components/brand/DarkfoxLogo";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ interface AdminShellProps {
 const ADMIN_NAV = [
   { href: "/platform-admin/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/platform-admin/restaurants", label: "Restaurants", icon: Store },
+  { href: "/platform-admin/ai-requests", label: "AI Requests", icon: Sparkles },
   { href: "/platform-admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/platform-admin/subscriptions", label: "Subscriptions", icon: CreditCard },
   { href: "/platform-admin/users", label: "Users", icon: Users },

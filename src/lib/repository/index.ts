@@ -9,6 +9,7 @@ import {
   VisitSource,
   DeviceType,
   AuditLog,
+  AiUsageLog,
 } from "@/lib/types";
 import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
 import { hashPassword } from "@/lib/auth";
@@ -31,6 +32,9 @@ function loadDb(): DatabaseState {
       const raw = fs.readFileSync(DB_FILE, "utf8");
       const parsed = JSON.parse(raw) as DatabaseState;
       if (parsed && Array.isArray(parsed.restaurants)) {
+        if (!Array.isArray(parsed.ai_usage_logs)) {
+          parsed.ai_usage_logs = [];
+        }
         globalForDb.__darkfoxDb = parsed;
         return parsed;
       }
@@ -78,6 +82,23 @@ export function appendAuditLog(
   });
   if (db.audit_logs.length > 500) {
     db.audit_logs = db.audit_logs.slice(0, 500);
+  }
+}
+
+export function appendAiUsageLog(
+  db: DatabaseState,
+  entry: Omit<AiUsageLog, "id" | "created_at">
+) {
+  if (!Array.isArray(db.ai_usage_logs)) {
+    db.ai_usage_logs = [];
+  }
+  db.ai_usage_logs.unshift({
+    id: generateId(),
+    created_at: new Date().toISOString(),
+    ...entry,
+  });
+  if (db.ai_usage_logs.length > 500) {
+    db.ai_usage_logs = db.ai_usage_logs.slice(0, 500);
   }
 }
 

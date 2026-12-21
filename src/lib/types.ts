@@ -243,6 +243,22 @@ export interface AdminUser {
   created_at: string;
 }
 
+export interface AiUsageLog {
+  id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_slug: string;
+  user_id: string;
+  user_email: string;
+  feature: "ai_menu_design" | "ai_menu_ocr";
+  provider: "openai" | "gemini" | "demo";
+  prompt_or_input: string;
+  output_summary: string;
+  status: "completed" | "failed";
+  units: number;
+  created_at: string;
+}
+
 export interface AuditLog {
   id: string;
   actor_id: string | null;
@@ -275,4 +291,5 @@ export interface DatabaseState {
   item_views: ItemView[];
   admin_users: AdminUser[];
   audit_logs: AuditLog[];
+  ai_usage_logs: AiUsageLog[];
 }

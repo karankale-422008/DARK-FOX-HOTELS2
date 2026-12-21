@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getOwnerSession } from "@/lib/auth";
-import { mutateDb, appendAuditLog } from "@/lib/repository";
+import { mutateDb, appendAuditLog, appendAiUsageLog } from "@/lib/repository";
 import { ExtractedMenuItemDraft } from "@/lib/types";
 import { generateId } from "@/lib/utils";
 
@@ -182,6 +182,24 @@ export async function POST(request: Request) {
         provider,
         extracted_payload: extracted!,
         created_at: now,
+      });
+
+      const r = db.restaurants.find((x) => x.id === session.restaurantId);
+      appendAiUsageLog(db, {
+        restaurant_id: session.restaurantId,
+        restaurant_name: r?.name || "Restaurant",
+        restaurant_slug: r?.slug || "",
+        user_id: session.userId,
+        user_email: session.email,
+        feature: "ai_menu_ocr",
+        provider,
+        prompt_or_input: `${images.length} menu image(s): ${images
+          .map((i) => i.name)
+          .join(", ")
+          .slice(0, 120)}`,
+        output_summary: `Extracted ${extracted!.length} menu items into editable draft`,
+        status: "completed",
+        units: extracted!.length,
       });
 
       appendAuditLog(db, {

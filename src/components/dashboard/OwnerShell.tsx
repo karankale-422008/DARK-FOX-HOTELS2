@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   Rocket,
   CheckCircle2,
+  Wand2,
 } from "lucide-react";
 import { DarkfoxLogo } from "@/components/brand/DarkfoxLogo";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +43,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/menu", label: "Menu Management", icon: UtensilsCrossed, exact: true },
   { href: "/dashboard/menu/categories", label: "Menu Categories", icon: FolderKanban },
   { href: "/dashboard/menu/upload", label: "AI Menu Upload", icon: Sparkles },
+  { href: "/dashboard/ai-design", label: "AI Menu Design", icon: Wand2 },
   { href: "/dashboard/banners", label: "Banner Management", icon: ImageIcon },
   { href: "/dashboard/appearance", label: "Appearance & Themes", icon: Palette },
   { href: "/dashboard/profile", label: "Restaurant Profile", icon: Store },

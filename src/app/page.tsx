@@ -6,7 +6,6 @@ import {
   BarChart3,
   ArrowRight,
   ExternalLink,
-  ShieldCheck,
   Store,
 } from "lucide-react";
 import { DarkfoxLogo } from "@/components/brand/DarkfoxLogo";
@@ -28,10 +27,10 @@ export default function HomePage() {
               Live Menus
             </a>
             <Link
-              href="/platform-admin/login"
+              href="/login"
               className="hover:text-zinc-900 transition-colors"
             >
-              Platform Admin
+              Owner Portal
             </Link>
           </nav>
           <div className="flex items-center gap-2.5">
@@ -83,13 +82,6 @@ export default function HomePage() {
                 className="h-11 px-5 inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white text-zinc-800 text-sm font-medium hover:bg-zinc-100 transition-colors"
               >
                 Restaurant Owner Demo
-              </Link>
-              <Link
-                href="/platform-admin/login"
-                className="h-11 px-5 inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white text-zinc-600 text-sm font-medium hover:bg-zinc-100 transition-colors"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                Company Super Admin
               </Link>
             </div>
           </div>
@@ -163,11 +155,11 @@ export default function HomePage() {
                   </span>
                 </div>
                 <h2 className="mt-3 text-lg font-semibold text-zinc-900">
-                  Owner &amp; Super Admin
+                  AI Menu Designer &amp; Owner Portal
                 </h2>
                 <p className="mt-1.5 text-sm text-zinc-600">
-                  Manage menus, AI card extraction, draft/publish versions, QR
-                  posters, and platform-wide tenant governance.
+                  Manage menus, AI menu design &amp; card extraction, draft/publish
+                  versions, QR posters, and guest analytics.
                 </p>
               </div>
               <div className="mt-6 flex items-center gap-4">
@@ -178,10 +170,10 @@ export default function HomePage() {
                   Owner Portal <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 <Link
-                  href="/platform-admin/login"
+                  href="/signup"
                   className="inline-flex items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900"
                 >
-                  Super Admin
+                  Create Account
                 </Link>
               </div>
             </div>
@@ -251,8 +243,8 @@ export default function HomePage() {
             <Link href="/m/royal-dhaba" className="hover:text-zinc-900">
               Royal Dhaba Demo
             </Link>
-            <Link href="/platform-admin/login" className="hover:text-zinc-900">
-              Company Admin
+            <Link href="/login" className="hover:text-zinc-900">
+              Owner Login
             </Link>
           </div>
         </div>
