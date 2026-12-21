@@ -1,0 +1,421 @@
+import fs from "fs";
+import path from "path";
+import { createSeedDatabase } from "@/lib/seed";
+import {
+  DatabaseState,
+  MenuSnapshot,
+  Restaurant,
+  PlanCode,
+  VisitSource,
+  DeviceType,
+  AuditLog,
+} from "@/lib/types";
+import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
+import { hashPassword } from "@/lib/auth";
+
+const DATA_DIR = path.join(process.cwd(), ".data");
+const DB_FILE = path.join(DATA_DIR, "darkfox-db.json");
+
+// Global cache for hot-reload safety in Next.js dev mode
+const globalForDb = globalThis as unknown as {
+  __darkfoxDb?: DatabaseState;
+};
+
+function loadDb(): DatabaseState {
+  if (globalForDb.__darkfoxDb) {
+    return globalForDb.__darkfoxDb;
+  }
+
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const raw = fs.readFileSync(DB_FILE, "utf8");
+      const parsed = JSON.parse(raw) as DatabaseState;
+      if (parsed && Array.isArray(parsed.restaurants)) {
+        globalForDb.__darkfoxDb = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // Fall back to fresh seed if file is corrupted
+  }
+
+  const seeded = createSeedDatabase();
+  saveDb(seeded);
+  return seeded;
+}
+
+function saveDb(state: DatabaseState): void {
+  globalForDb.__darkfoxDb = state;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2), "utf8");
+  } catch {
+    // Read-only filesystem fallback (e.g. serverless without writable /tmp)
+  }
+}
+
+export function getDb(): DatabaseState {
+  return loadDb();
+}
+
+export function mutateDb<T>(fn: (db: DatabaseState) => T): T {
+  const db = loadDb();
+  const result = fn(db);
+  saveDb(db);
+  return result;
+}
+
+export function appendAuditLog(
+  db: DatabaseState,
+  entry: Omit<AuditLog, "id" | "created_at">
+) {
+  db.audit_logs.unshift({
+    id: generateId(),
+    created_at: new Date().toISOString(),
+    ...entry,
+  });
+  if (db.audit_logs.length > 500) {
+    db.audit_logs = db.audit_logs.slice(0, 500);
+  }
+}
+
+export function createUniqueSlug(db: DatabaseState, name: string): string {
+  const base = slugify(name);
+  let candidate = base;
+  let counter = 2;
+  while (db.restaurants.some((r) => r.slug === candidate)) {
+    candidate = `${base}-${counter}`;
+    counter++;
+  }
+  return candidate;
+}
+
+export function registerRestaurantOwner(input: {
+  ownerName: string;
+  email: string;
+  phone: string;
+  password: string;
+  restaurantName: string;
+}): { userId: string; restaurant: Restaurant } {
+  return mutateDb((db) => {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+      throw new Error("An account with this email already exists.");
+    }
+
+    const now = new Date().toISOString();
+    const userId = generateId();
+    const restaurantId = generateId();
+    const slug = createUniqueSlug(db, input.restaurantName);
+    const freePlan = db.plans.find((p) => p.code === "free")!;
+
+    db.users.push({
+      id: userId,
+      email: normalizedEmail,
+      full_name: input.ownerName.trim(),
+      phone: input.phone.trim(),
+      password_hash: hashPassword(input.password),
+      created_at: now,
+      updated_at: now,
+    });
+
+    const restaurant: Restaurant = {
+      id: restaurantId,
+      owner_id: userId,
+      name: input.restaurantName.trim(),
+      slug,
+      description: `Welcome to ${input.restaurantName.trim()}. Explore our freshly curated digital menu.`,
+      logo_url: "",
+      phone: input.phone.trim(),
+      email: normalizedEmail,
+      address: "",
+      city: "",
+      state: "",
+      google_maps_url: "",
+      opening_hours: "10:00 AM – 10:30 PM",
+      instagram_url: "",
+      website_url: "",
+      status: "active",
+      is_published: false,
+      has_unpublished_changes: true,
+      published_at: null,
+      created_at: now,
+      updated_at: now,
+    };
+    db.restaurants.push(restaurant);
+
+    db.restaurant_members.push({
+      id: generateId(),
+      restaurant_id: restaurantId,
+      user_id: userId,
+      role: "owner",
+      created_at: now,
+    });
+
+    db.restaurant_settings.push({
+      id: generateId(),
+      restaurant_id: restaurantId,
+      theme: "cafe",
+      primary_color: "#3E2723",
+      secondary_color: "#C8A27A",
+      currency_symbol: "₹",
+      show_unavailable_items: true,
+      updated_at: now,
+    });
+
+    // Seed starter categories so owner can immediately add items
+    const defaultCats = ["Starters", "Main Course", "Beverages"];
+    defaultCats.forEach((catName, idx) => {
+      db.menu_categories.push({
+        id: generateId(),
+        restaurant_id: restaurantId,
+        name: catName,
+        description: "",
+        display_order: idx + 1,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+      });
+    });
+
+    db.qr_codes.push({
+      id: generateId(),
+      restaurant_id: restaurantId,
+      target_url: `${getBaseUrl()}/m/${slug}`,
+      scan_count: 0,
+      created_at: now,
+      updated_at: now,
+    });
+
+    db.subscriptions.push({
+      id: generateId(),
+      restaurant_id: restaurantId,
+      plan_id: freePlan.id,
+      plan_code: "free",
+      status: "active",
+      started_at: now,
+      renews_at: null,
+    });
+
+    appendAuditLog(db, {
+      actor_id: userId,
+      actor_type: "owner",
+      actor_email: normalizedEmail,
+      action: "restaurant.registered",
+      target_type: "restaurant",
+      target_id: restaurantId,
+      details: { restaurantName: restaurant.name, slug },
+    });
+
+    return { userId, restaurant };
+  });
+}
+
+export function buildDraftSnapshot(db: DatabaseState, restaurantId: string): MenuSnapshot | null {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  const s = db.restaurant_settings.find((x) => x.restaurant_id === restaurantId);
+  if (!r || !s) return null;
+
+  const categories = db.menu_categories
+    .filter((c) => c.restaurant_id === restaurantId && c.is_active)
+    .sort((a, b) => a.display_order - b.display_order);
+
+  const items = db.menu_items
+    .filter((i) => i.restaurant_id === restaurantId)
+    .sort((a, b) => a.display_order - b.display_order);
+
+  const banners = db.banners
+    .filter((b) => b.restaurant_id === restaurantId && b.is_enabled)
+    .sort((a, b) => a.display_order - b.display_order);
+
+  return {
+    restaurant: {
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      description: r.description,
+      logo_url: r.logo_url,
+      phone: r.phone,
+      email: r.email,
+      address: r.address,
+      city: r.city,
+      state: r.state,
+      google_maps_url: r.google_maps_url,
+      opening_hours: r.opening_hours,
+      instagram_url: r.instagram_url,
+      website_url: r.website_url,
+    },
+    settings: {
+      theme: s.theme,
+      primary_color: s.primary_color,
+      secondary_color: s.secondary_color,
+      currency_symbol: s.currency_symbol,
+      show_unavailable_items: s.show_unavailable_items,
+    },
+    categories,
+    items,
+    banners,
+  };
+}
+
+export function publishRestaurantMenu(restaurantId: string, actorUserId: string, actorEmail: string) {
+  return mutateDb((db) => {
+    const r = db.restaurants.find((x) => x.id === restaurantId);
+    if (!r) throw new Error("Restaurant not found");
+    const snapshot = buildDraftSnapshot(db, restaurantId);
+    if (!snapshot) throw new Error("Settings not found");
+
+    const prevVersions = db.menu_versions.filter((v) => v.restaurant_id === restaurantId);
+    const nextVersionNumber =
+      prevVersions.reduce((max, v) => Math.max(max, v.version_number), 0) + 1;
+
+    const now = new Date().toISOString();
+    db.menu_versions.push({
+      id: generateId(),
+      restaurant_id: restaurantId,
+      version_number: nextVersionNumber,
+      snapshot,
+      published_by: actorUserId,
+      created_at: now,
+    });
+
+    r.is_published = true;
+    r.has_unpublished_changes = false;
+    r.published_at = now;
+    r.updated_at = now;
+
+    appendAuditLog(db, {
+      actor_id: actorUserId,
+      actor_type: "owner",
+      actor_email: actorEmail,
+      action: "menu.published",
+      target_type: "restaurant",
+      target_id: restaurantId,
+      details: { version: nextVersionNumber },
+    });
+
+    return { version: nextVersionNumber, published_at: now };
+  });
+}
+
+export function getPublishedMenuBySlug(slug: string): {
+  status: "ok" | "not_found" | "suspended" | "unpublished";
+  snapshot?: MenuSnapshot;
+  restaurantId?: string;
+} {
+  const db = getDb();
+  const r = db.restaurants.find((x) => x.slug === slug);
+  if (!r) return { status: "not_found" };
+  if (r.status === "suspended") return { status: "suspended" };
+  if (!r.is_published) return { status: "unpublished" };
+
+  const versions = db.menu_versions
+    .filter((v) => v.restaurant_id === r.id)
+    .sort((a, b) => b.version_number - a.version_number);
+
+  if (versions.length === 0) return { status: "unpublished" };
+  return {
+    status: "ok",
+    snapshot: versions[0].snapshot,
+    restaurantId: r.id,
+  };
+}
+
+export function recordPublicVisit(input: {
+  restaurantId: string;
+  sessionId: string;
+  source: VisitSource;
+  deviceType: DeviceType;
+  eventType: "page_view" | "qr_scan" | "category_view" | "item_view" | "search";
+  metadata?: Record<string, string | number | boolean>;
+}) {
+  return mutateDb((db) => {
+    const r = db.restaurants.find((x) => x.id === input.restaurantId);
+    if (!r || r.status !== "active" || !r.is_published) return;
+
+    const now = new Date().toISOString();
+    const today = getTodayKey();
+
+    db.analytics_events.push({
+      id: generateId(),
+      restaurant_id: input.restaurantId,
+      session_id: input.sessionId,
+      event_type: input.eventType,
+      metadata: input.metadata || {},
+      created_at: now,
+      is_demo: false,
+    });
+
+    if (input.eventType === "page_view" || input.eventType === "qr_scan") {
+      // Avoid counting rapid page refreshes as a new unique visitor in same session/day
+      const existingSessionToday = db.menu_visits.some(
+        (v) =>
+          v.restaurant_id === input.restaurantId &&
+          v.session_id === input.sessionId &&
+          v.visited_at.startsWith(today)
+      );
+
+      db.menu_visits.push({
+        id: generateId(),
+        restaurant_id: input.restaurantId,
+        session_id: input.sessionId,
+        source: input.source,
+        device_type: input.deviceType,
+        visited_at: now,
+        is_demo: false,
+      });
+
+      let daily = db.daily_analytics.find(
+        (d) => d.restaurant_id === input.restaurantId && d.day === today
+      );
+      if (!daily) {
+        daily = {
+          id: generateId(),
+          restaurant_id: input.restaurantId,
+          day: today,
+          total_visits: 0,
+          unique_visitors: 0,
+          qr_visits: 0,
+          is_demo: false,
+        };
+        db.daily_analytics.push(daily);
+      }
+      daily.total_visits += 1;
+      if (!existingSessionToday) {
+        daily.unique_visitors += 1;
+      }
+      if (input.source === "qr" || input.eventType === "qr_scan") {
+        daily.qr_visits += 1;
+        const qr = db.qr_codes.find((q) => q.restaurant_id === input.restaurantId);
+        if (qr) qr.scan_count += 1;
+      }
+    }
+
+    if (input.eventType === "item_view" && typeof input.metadata?.itemId === "string") {
+      const itemId = input.metadata.itemId;
+      let iv = db.item_views.find(
+        (x) => x.restaurant_id === input.restaurantId && x.menu_item_id === itemId
+      );
+      if (!iv) {
+        iv = {
+          id: generateId(),
+          restaurant_id: input.restaurantId,
+          menu_item_id: itemId,
+          view_count: 0,
+          last_viewed_at: now,
+          is_demo: false,
+        };
+        db.item_views.push(iv);
+      }
+      iv.view_count += 1;
+      iv.last_viewed_at = now;
+    }
+  });
+}
+
+export function getRestaurantPlanCode(db: DatabaseState, restaurantId: string): PlanCode {
+  const sub = db.subscriptions.find((s) => s.restaurant_id === restaurantId);
+  return sub?.plan_code || "free";
+}
