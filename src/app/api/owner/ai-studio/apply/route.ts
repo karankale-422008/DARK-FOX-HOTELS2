@@ -5,6 +5,15 @@ import { mutateDb, appendAuditLog } from "@/lib/repository";
 import { generateId } from "@/lib/utils";
 
 const applyStudioSchema = z.object({
+  restaurant_info: z
+    .object({
+      name: z.string().trim().max(100).optional(),
+      phone: z.string().trim().max(30).optional(),
+      address: z.string().trim().max(240).optional(),
+      city: z.string().trim().max(80).optional(),
+      opening_hours: z.string().trim().max(120).optional(),
+    })
+    .optional(),
   design: z.object({
     theme: z.enum(["cafe", "indian"]),
     primary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
@@ -62,6 +71,13 @@ export async function POST(request: Request) {
 
       if (parsed.data.design.description) {
         r.description = parsed.data.design.description;
+      }
+      if (parsed.data.restaurant_info) {
+        const info = parsed.data.restaurant_info;
+        if (info.phone) r.phone = info.phone;
+        if (info.address) r.address = info.address;
+        if (info.city) r.city = info.city;
+        if (info.opening_hours) r.opening_hours = info.opening_hours;
       }
       r.has_unpublished_changes = true;
       r.updated_at = now;

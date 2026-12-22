@@ -30,34 +30,70 @@ interface StudioDesign {
   rationale: string;
 }
 
+interface ExtractedRestaurantInfo {
+  name?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  opening_hours?: string;
+}
+
 interface StudioPayload {
+  restaurant_info?: ExtractedRestaurantInfo;
   design: StudioDesign;
   items: ExtractedMenuItemDraft[];
 }
 
 const STUDIO_SYSTEM_PROMPT = `You are an expert hospitality brand designer and menu OCR specialist for DARKFOX.IN.
-Analyze the uploaded physical menu card photograph(s) (and any optional owner style note).
-Return ONLY a valid JSON object with two top-level keys:
-1. "design": {
-  "theme": "cafe" or "indian" (choose "indian" if the menu is Indian/South Asian/tandoori/dhaba/biryani, otherwise "cafe"),
-  "primary_color": hex color "#RRGGBB" harmonized from the menu card's dominant dark/brand tone,
-  "secondary_color": hex color "#RRGGBB" harmonized from the menu card's accent tone,
-  "description": concise 1-sentence restaurant tagline matching the menu's style (max 180 chars),
+Carefully read EVERY word, price, category, contact detail, and visual style from the uploaded physical menu card photograph(s).
+Return ONLY a raw JSON object (no markdown fences, no commentary) with these exact keys:
+1. "restaurant_info": {
+  "name": restaurant name if printed on the menu (or ""),
+  "phone": phone number if printed on the menu (or ""),
+  "address": street address if printed on the menu (or ""),
+  "city": city if printed on the menu (or ""),
+  "opening_hours": hours if printed on the menu (or "")
+}
+2. "design": {
+  "theme": "cafe" or "indian" (choose "indian" if the menu features Indian/South Asian/tandoori/dhaba/biryani dishes, otherwise "cafe"),
+  "primary_color": hex color "#RRGGBB" matching the menu card's dominant dark/brand color,
+  "secondary_color": hex color "#RRGGBB" matching the menu card's accent color,
+  "description": 1-sentence restaurant tagline based on the menu's cuisine and vibe (max 180 chars),
   "banner": {
-    "title": catchy hero banner headline (max 60 chars),
+    "title": hero banner headline inspired by the menu (max 60 chars),
     "subtitle": appetizing subtitle (max 140 chars),
     "promo_text": short highlight badge (max 45 chars)
   },
-  "rationale": 1 sentence explaining how the theme and colours were derived from the menu card image
+  "rationale": 1 sentence explaining how the theme and colours were extracted from the menu image
 }
-2. "items": array of every food/drink item visible on the menu card:
+3. "items": array of EVERY food and beverage item visible on the uploaded menu card(s):
   { "name": string, "description": string, "price_inr": number, "category_name": string, "is_veg": boolean }`;
 
+function extractJsonObject(text: string): Record<string, unknown> | null {
+  const cleaned = text.replace(/```json\s*/gi, "").replace(/```/g, "").trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
 function normalizeStudioResult(
-  raw: Record<string, unknown>,
+  raw: Record<string, unknown> | null,
   restaurantName: string
 ): StudioPayload | null {
+  if (!raw) return null;
   const d = (raw.design || {}) as Record<string, unknown>;
+  const rInfo = (raw.restaurant_info || {}) as Record<string, unknown>;
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   if (rawItems.length === 0) return null;
 
@@ -79,7 +115,10 @@ function normalizeStudioResult(
   const bannerObj = (d.banner || {}) as Record<string, unknown>;
 
   const items: ExtractedMenuItemDraft[] = rawItems
-    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object" && (x as Record<string, unknown>).name))
+    .filter(
+      (x): x is Record<string, unknown> =>
+        Boolean(x && typeof x === "object" && (x as Record<string, unknown>).name)
+    )
     .map((x, idx) => ({
       temp_id: `ai-${Date.now()}-${idx}`,
       name: String(x.name),
@@ -91,17 +130,30 @@ function normalizeStudioResult(
 
   if (items.length === 0) return null;
 
+  const effectiveName =
+    typeof rInfo.name === "string" && rInfo.name.trim()
+      ? rInfo.name.trim()
+      : restaurantName;
+
   return {
+    restaurant_info: {
+      name: typeof rInfo.name === "string" ? rInfo.name.trim() : "",
+      phone: typeof rInfo.phone === "string" ? rInfo.phone.trim() : "",
+      address: typeof rInfo.address === "string" ? rInfo.address.trim() : "",
+      city: typeof rInfo.city === "string" ? rInfo.city.trim() : "",
+      opening_hours:
+        typeof rInfo.opening_hours === "string" ? rInfo.opening_hours.trim() : "",
+    },
     design: {
       theme,
       primary_color: primary,
       secondary_color: secondary,
       description: String(
         d.description ||
-          `${restaurantName} — Curated digital menu crafted from your signature dishes.`
+          `${effectiveName} — Curated digital menu crafted from your signature dishes.`
       ),
       banner: {
-        title: String(bannerObj.title || `${restaurantName} Specials`),
+        title: String(bannerObj.title || `${effectiveName} Specials`),
         subtitle: String(
           bannerObj.subtitle || "Freshly prepared dishes & beverages made to order."
         ),
@@ -122,7 +174,7 @@ async function runOpenRouterVision(
   imageDataUrls: string[],
   styleNote: string,
   restaurantName: string
-): Promise<StudioPayload | null> {
+): Promise<{ payload: StudioPayload | null; error?: string }> {
   try {
     const content: Array<
       | { type: "text"; text: string }
@@ -130,7 +182,9 @@ async function runOpenRouterVision(
     > = [
       {
         type: "text",
-        text: `${STUDIO_SYSTEM_PROMPT}\nRestaurant Name: "${restaurantName}"\nOwner Style Note: "${styleNote || "Match the uploaded menu card aesthetic"}"`,
+        text: `${STUDIO_SYSTEM_PROMPT}\nCurrent Restaurant Name: "${restaurantName}"\nOwner Style Note: "${
+          styleNote || "Extract all menu items, contact info, and match the uploaded menu card aesthetic"
+        }"`,
       },
       ...imageDataUrls.slice(0, 4).map((url) => ({
         type: "image_url" as const,
@@ -148,20 +202,39 @@ async function runOpenRouterVision(
       },
       body: JSON.stringify({
         model,
-        response_format: { type: "json_object" },
         messages: [{ role: "user", content }],
-        max_tokens: 2200,
+        max_tokens: 3000,
       }),
     });
-    if (!res.ok) return null;
+
+    if (!res.ok) {
+      const errText = await res.text();
+      return {
+        payload: null,
+        error: `OpenRouter error (${res.status}): ${errText.slice(0, 180)}`,
+      };
+    }
+
     const data = await res.json();
     const text = data.choices?.[0]?.message?.content;
-    if (!text) return null;
-    // Strip markdown code fences if a model wraps JSON in ```json
-    const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    return normalizeStudioResult(JSON.parse(cleaned), restaurantName);
-  } catch {
-    return null;
+    if (!text) {
+      return { payload: null, error: "OpenRouter returned an empty response." };
+    }
+
+    const parsedJson = extractJsonObject(text);
+    const normalized = normalizeStudioResult(parsedJson, restaurantName);
+    if (!normalized) {
+      return {
+        payload: null,
+        error: "Could not parse structured menu items from AI output.",
+      };
+    }
+    return { payload: normalized };
+  } catch (err) {
+    return {
+      payload: null,
+      error: err instanceof Error ? err.message : "OpenRouter request failed",
+    };
   }
 }
 
@@ -176,6 +249,7 @@ function buildDemoStudioResult(
 
   if (isIndian) {
     return {
+      restaurant_info: {},
       design: {
         theme: "indian",
         primary_color: "#6B1D1D",
@@ -187,7 +261,7 @@ function buildDemoStudioResult(
           promo_text: "Chef's Signature Selection",
         },
         rationale:
-          "Analyzed menu card styling and matched with Traditional Indian Style (Warm Ivory, Deep Maroon & Saffron).",
+          "Demo Mode: Matched with Traditional Indian Style (Warm Ivory, Deep Maroon & Saffron).",
       },
       items: [
         {
@@ -227,6 +301,7 @@ function buildDemoStudioResult(
   }
 
   return {
+    restaurant_info: {},
     design: {
       theme: "cafe",
       primary_color: "#3E2723",
@@ -238,7 +313,7 @@ function buildDemoStudioResult(
         promo_text: "Freshly Brewed Daily",
       },
       rationale:
-        "Analyzed menu card styling and matched with Cafe Style (Warm Cream, Dark Espresso & Soft Beige).",
+        "Demo Mode: Matched with Cafe Style (Warm Cream, Dark Espresso & Soft Beige).",
     },
     items: [
       {
@@ -313,16 +388,22 @@ export async function POST(request: Request) {
 
     let activeProvider: "openrouter" | "demo" = "demo";
     let result: StudioPayload | null = null;
+    let providerWarning: string | undefined;
 
     if (creds.provider === "openrouter" && creds.apiKey) {
-      result = await runOpenRouterVision(
+      const res = await runOpenRouterVision(
         creds.apiKey,
         creds.model,
         images.map((i) => i.dataUrl),
         styleNote,
         restaurantName
       );
-      if (result) activeProvider = "openrouter";
+      if (res.payload) {
+        result = res.payload;
+        activeProvider = "openrouter";
+      } else {
+        providerWarning = res.error;
+      }
     }
 
     if (!result) {
@@ -371,10 +452,12 @@ export async function POST(request: Request) {
           .map((i) => i.name)
           .join(", ")
           .slice(0, 80)})${styleNote ? ` • Note: ${styleNote}` : ""}`,
-        output_summary: `Theme: ${
-          result!.design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
-        } (${result!.design.primary_color}) + ${result!.items.length} extracted dishes`,
-        status: "completed",
+        output_summary: providerWarning
+          ? `Fallback to demo (${providerWarning})`
+          : `Theme: ${
+              result!.design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
+            } (${result!.design.primary_color}) + ${result!.items.length} extracted dishes`,
+        status: providerWarning ? "failed" : "completed",
         units: result!.items.length + 1,
       });
 
@@ -396,6 +479,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       provider: activeProvider,
       isDemoMode: activeProvider === "demo",
+      providerWarning,
+      restaurant_info: result.restaurant_info || {},
       design: result.design,
       items: result.items,
     });

@@ -51,6 +51,8 @@ export default function UnifiedAiMenuStudioPage() {
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
   const [provider, setProvider] = useState<"openrouter" | "demo">("demo");
+  const [providerWarning, setProviderWarning] = useState("");
+  const [restaurantInfo, setRestaurantInfo] = useState<Record<string, string>>({});
   const [design, setDesign] = useState<StudioDesign | null>(null);
   const [items, setItems] = useState<ExtractedMenuItemDraft[]>([]);
   const [appliedMsg, setAppliedMsg] = useState("");
@@ -107,6 +109,8 @@ export default function UnifiedAiMenuStudioPage() {
         return;
       }
       setProvider(data.provider || "demo");
+      setProviderWarning(data.providerWarning || "");
+      setRestaurantInfo(data.restaurant_info || {});
       setDesign(data.design || null);
       setItems(data.items || []);
     } catch {
@@ -135,6 +139,7 @@ export default function UnifiedAiMenuStudioPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          restaurant_info: restaurantInfo,
           design: {
             theme: design.theme,
             primary_color: design.primary_color,
@@ -182,6 +187,15 @@ export default function UnifiedAiMenuStudioPage() {
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           {error}
+        </div>
+      )}
+
+      {providerWarning && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>OpenRouter Notice:</strong> {providerWarning} — showing Demo Mode preview instead.
+          </span>
         </div>
       )}
 

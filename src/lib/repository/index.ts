@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import os from "os";
 import { createSeedDatabase } from "@/lib/seed";
 import {
   DatabaseState,
@@ -15,7 +16,10 @@ import {
 import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
 import { hashPassword } from "@/lib/auth";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR =
+  process.env.VERCEL === "1"
+    ? path.join(os.tmpdir(), "darkfox-data")
+    : path.join(process.cwd(), ".data");
 const DB_FILE = path.join(DATA_DIR, "darkfox-db.json");
 
 // Global cache for hot-reload safety in Next.js dev mode
