@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getOwnerSession } from "@/lib/auth";
-import { mutateDb, appendAuditLog } from "@/lib/repository";
+import {
+  mutateDb,
+  appendAuditLog,
+  publishRestaurantMenu,
+} from "@/lib/repository";
 import { generateId } from "@/lib/utils";
 
 const applyStudioSchema = z.object({
+  publishNow: z.boolean().optional().default(true),
+  replaceExistingItems: z.boolean().optional().default(true),
   restaurant_info: z
     .object({
       name: z.string().trim().max(100).optional(),
@@ -54,7 +61,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const importedCount = mutateDb((db) => {
+    const { importedCount, slug } = mutateDb((db) => {
       const r = db.restaurants.find((x) => x.id === session.restaurantId);
       const s = db.restaurant_settings.find(
         (x) => x.restaurant_id === session.restaurantId
@@ -63,7 +70,7 @@ export async function POST(request: Request) {
 
       const now = new Date().toISOString();
 
-      // 1. Apply website theme & colors
+      // 1. Apply website theme, colours & extracted restaurant info
       s.theme = parsed.data.design.theme;
       s.primary_color = parsed.data.design.primary_color;
       s.secondary_color = parsed.data.design.secondary_color;
@@ -74,6 +81,7 @@ export async function POST(request: Request) {
       }
       if (parsed.data.restaurant_info) {
         const info = parsed.data.restaurant_info;
+        if (info.name) r.name = info.name;
         if (info.phone) r.phone = info.phone;
         if (info.address) r.address = info.address;
         if (info.city) r.city = info.city;
@@ -82,7 +90,19 @@ export async function POST(request: Request) {
       r.has_unpublished_changes = true;
       r.updated_at = now;
 
-      // 2. Add AI-designed hero banner
+      // 2. Replace or prepend hero banner
+      if (parsed.data.replaceExistingItems) {
+        db.banners = db.banners.filter(
+          (b) => b.restaurant_id !== session.restaurantId
+        );
+        db.menu_items = db.menu_items.filter(
+          (i) => i.restaurant_id !== session.restaurantId
+        );
+        db.menu_categories = db.menu_categories.filter(
+          (c) => c.restaurant_id !== session.restaurantId
+        );
+      }
+
       const maxBannerOrder = db.banners
         .filter((b) => b.restaurant_id === session.restaurantId)
         .reduce((m, b) => Math.max(m, b.display_order), 0);
@@ -103,7 +123,7 @@ export async function POST(request: Request) {
         updated_at: now,
       });
 
-      // 3. Import extracted items into draft categories & items
+      // 3. Import extracted items into categories & items
       let maxCatOrder = db.menu_categories
         .filter((c) => c.restaurant_id === session.restaurantId)
         .reduce((m, c) => Math.max(m, c.display_order), 0);
@@ -159,13 +179,26 @@ export async function POST(request: Request) {
         details: {
           theme: s.theme,
           importedItems: parsed.data.items.length,
+          replacedExisting: parsed.data.replaceExistingItems,
         },
       });
 
-      return parsed.data.items.length;
+      return { importedCount: parsed.data.items.length, slug: r.slug };
     });
 
-    return NextResponse.json({ ok: true, importedCount });
+    let published = false;
+    if (parsed.data.publishNow) {
+      publishRestaurantMenu(session.restaurantId, session.userId, session.email);
+      revalidatePath(`/m/${slug}`);
+      published = true;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      importedCount,
+      slug,
+      published,
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to apply AI Studio";
     return NextResponse.json({ error: msg }, { status: 400 });

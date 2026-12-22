@@ -56,6 +56,8 @@ export default function UnifiedAiMenuStudioPage() {
   const [design, setDesign] = useState<StudioDesign | null>(null);
   const [items, setItems] = useState<ExtractedMenuItemDraft[]>([]);
   const [appliedMsg, setAppliedMsg] = useState("");
+  const [publishedSlug, setPublishedSlug] = useState("");
+  const [replaceExisting, setReplaceExisting] = useState(true);
 
   function compressImage(file: File): Promise<{ dataUrl: string; size: number }> {
     return new Promise((resolve) => {
@@ -157,7 +159,7 @@ export default function UnifiedAiMenuStudioPage() {
     setItems((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function applyAllToDraft() {
+  async function applyAll(publishNow: boolean) {
     if (!design || items.length === 0) return;
     setApplying(true);
     setError("");
@@ -166,6 +168,8 @@ export default function UnifiedAiMenuStudioPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          publishNow,
+          replaceExistingItems: replaceExisting,
           restaurant_info: restaurantInfo,
           design: {
             theme: design.theme,
@@ -182,12 +186,13 @@ export default function UnifiedAiMenuStudioPage() {
         setError(data.error || "Failed to apply AI studio changes");
         return;
       }
+      setPublishedSlug(data.published ? data.slug || "" : "");
       setAppliedMsg(
-        `Applied ${
-          design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
-        } theme, hero banner, and ${
-          data.importedCount
-        } menu items to your draft! Click "Publish Changes" in the top bar to go live.`
+        data.published
+          ? `Published ${
+              design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
+            } website with ${data.importedCount} extracted menu items!`
+          : `Saved ${data.importedCount} menu items and theme to your draft.`
       );
       setDesign(null);
       setItems([]);
@@ -227,14 +232,26 @@ export default function UnifiedAiMenuStudioPage() {
       )}
 
       {appliedMsg && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 flex flex-wrap items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             {appliedMsg}
           </span>
-          <Button size="sm" onClick={() => router.push("/dashboard/menu")}>
-            Open Menu Editor
-          </Button>
+          <div className="flex items-center gap-2">
+            {publishedSlug && (
+              <a
+                href={`/m/${publishedSlug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="h-8 px-3 inline-flex items-center rounded-lg bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800"
+              >
+                Open Live Website →
+              </a>
+            )}
+            <Button size="sm" variant="outline" onClick={() => router.push("/dashboard/menu")}>
+              Open Menu Editor
+            </Button>
+          </div>
         </div>
       )}
 
@@ -462,21 +479,39 @@ export default function UnifiedAiMenuStudioPage() {
 
           {/* Extracted Menu Items */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle>
                   3. Review Extracted Menu Items ({items.length})
                 </CardTitle>
                 <CardDescription>
-                  Edit any dish name, category, description, or ₹ price before applying to your draft.
+                  Edit any dish name, category, description, or ₹ price before applying to your website.
                 </CardDescription>
+                <label className="mt-2 inline-flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={replaceExisting}
+                    onChange={(e) => setReplaceExisting(e.target.checked)}
+                    className="rounded border-zinc-300"
+                  />
+                  Replace existing menu items &amp; banners with this extracted menu
+                </label>
               </div>
-              <Button onClick={applyAllToDraft} disabled={applying}>
-                <Sparkles className="w-4 h-4" />
-                {applying
-                  ? "Applying..."
-                  : "Apply Theme & Import Items to Draft"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  onClick={() => applyAll(false)}
+                  disabled={applying}
+                >
+                  Save Draft Only
+                </Button>
+                <Button onClick={() => applyAll(true)} disabled={applying}>
+                  <Sparkles className="w-4 h-4" />
+                  {applying
+                    ? "Publishing..."
+                    : "Apply & Publish Live Website"}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {items.map((item, idx) => (
