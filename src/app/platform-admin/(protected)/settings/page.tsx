@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 
 interface SettingsData {
   supabaseConfigured: boolean;
+  isVercel?: boolean;
   ai: {
     effectiveProvider: "openrouter" | "demo";
     model: string;
@@ -93,6 +94,12 @@ export default function AdminSettingsPage() {
           Add your single OpenRouter API key here. It powers the unified AI Menu Extractor &amp; Website Theme Designer for all restaurants.
         </p>
       </div>
+
+      {data.isVercel && !data.supabaseConfigured && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <strong>Vercel Serverless Notice:</strong> Without Supabase connected, keys saved in this form only persist in the current serverless instance. For permanent platform-wide AI across all routes on Vercel, also add <code className="font-mono bg-amber-100 px-1 rounded">OPENROUTER_API_KEY</code> in <strong>Vercel → Project Settings → Environment Variables</strong> and redeploy.
+        </div>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-3">
@@ -185,6 +192,12 @@ export default function AdminSettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      {data.isVercel && !data.supabaseConfigured && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <strong>Vercel Serverless Notice:</strong> Without Supabase connected, keys saved in this form only persist in the current serverless instance. For permanent platform-wide AI across all routes on Vercel, also add <code className="font-mono bg-amber-100 px-1 rounded">OPENROUTER_API_KEY</code> in <strong>Vercel → Project Settings → Environment Variables</strong> and redeploy.
+        </div>
+      )}
 
       <Card>
         <CardHeader>

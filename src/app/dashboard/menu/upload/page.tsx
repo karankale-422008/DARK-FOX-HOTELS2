@@ -57,30 +57,57 @@ export default function UnifiedAiMenuStudioPage() {
   const [items, setItems] = useState<ExtractedMenuItemDraft[]>([]);
   const [appliedMsg, setAppliedMsg] = useState("");
 
-  function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+  function compressImage(file: File): Promise<{ dataUrl: string; size: number }> {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1600;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx?.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          const approxBytes = Math.round((dataUrl.length * 3) / 4);
+          resolve({ dataUrl, size: approxBytes });
+        };
+        img.src = reader.result as string;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
     setError("");
     const files = Array.from(e.target.files || []);
     for (const file of files) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError(`"${file.name}" exceeds 5 MB.`);
+      if (file.size > 15 * 1024 * 1024) {
+        setError(`"${file.name}" exceeds 15 MB.`);
         continue;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setPhotos((prev) => [
-            ...prev.slice(0, 5),
-            {
-              id: `${file.name}-${Date.now()}-${Math.random()}`,
-              name: file.name,
-              mimeType: file.type || "image/jpeg",
-              size: file.size,
-              dataUrl: reader.result as string,
-            },
-          ]);
-        }
-      };
-      reader.readAsDataURL(file);
+      const { dataUrl, size } = await compressImage(file);
+      setPhotos((prev) => [
+        ...prev.slice(0, 5),
+        {
+          id: `${file.name}-${Date.now()}-${Math.random()}`,
+          name: file.name,
+          mimeType: "image/jpeg",
+          size,
+          dataUrl,
+        },
+      ]);
     }
   }
 

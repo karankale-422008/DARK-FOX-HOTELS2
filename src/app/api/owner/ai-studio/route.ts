@@ -388,7 +388,6 @@ export async function POST(request: Request) {
 
     let activeProvider: "openrouter" | "demo" = "demo";
     let result: StudioPayload | null = null;
-    let providerWarning: string | undefined;
 
     if (creds.provider === "openrouter" && creds.apiKey) {
       const res = await runOpenRouterVision(
@@ -398,12 +397,30 @@ export async function POST(request: Request) {
         styleNote,
         restaurantName
       );
-      if (res.payload) {
-        result = res.payload;
-        activeProvider = "openrouter";
-      } else {
-        providerWarning = res.error;
+      if (!res.payload) {
+        mutateDb((state) => {
+          const r = state.restaurants.find((x) => x.id === session.restaurantId);
+          appendAiUsageLog(state, {
+            restaurant_id: session.restaurantId,
+            restaurant_name: r?.name || restaurantName,
+            restaurant_slug: r?.slug || "",
+            user_id: session.userId,
+            user_email: session.email,
+            feature: "ai_menu_studio",
+            provider: "openrouter",
+            prompt_or_input: `${images.length} menu image(s)`,
+            output_summary: res.error || "OpenRouter Vision failed",
+            status: "failed",
+            units: 0,
+          });
+        });
+        return NextResponse.json(
+          { error: res.error || "OpenRouter Vision failed to analyze the menu image." },
+          { status: 502 }
+        );
       }
+      result = res.payload;
+      activeProvider = "openrouter";
     }
 
     if (!result) {
@@ -452,12 +469,10 @@ export async function POST(request: Request) {
           .map((i) => i.name)
           .join(", ")
           .slice(0, 80)})${styleNote ? ` • Note: ${styleNote}` : ""}`,
-        output_summary: providerWarning
-          ? `Fallback to demo (${providerWarning})`
-          : `Theme: ${
-              result!.design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
-            } (${result!.design.primary_color}) + ${result!.items.length} extracted dishes`,
-        status: providerWarning ? "failed" : "completed",
+        output_summary: `Theme: ${
+          result!.design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
+        } (${result!.design.primary_color}) + ${result!.items.length} extracted dishes`,
+        status: "completed",
         units: result!.items.length + 1,
       });
 
@@ -479,7 +494,6 @@ export async function POST(request: Request) {
     return NextResponse.json({
       provider: activeProvider,
       isDemoMode: activeProvider === "demo",
-      providerWarning,
       restaurant_info: result.restaurant_info || {},
       design: result.design,
       items: result.items,

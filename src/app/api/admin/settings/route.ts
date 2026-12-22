@@ -35,6 +35,7 @@ export async function GET() {
 
   return NextResponse.json({
     supabaseConfigured: isSupabaseServerConfigured(),
+    isVercel: process.env.VERCEL === "1",
     ai: {
       effectiveProvider: effective.provider,
       model: cfg.model || "google/gemini-2.5-flash",
