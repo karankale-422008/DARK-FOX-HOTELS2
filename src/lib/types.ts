@@ -250,7 +250,7 @@ export interface AiUsageLog {
   restaurant_slug: string;
   user_id: string;
   user_email: string;
-  feature: "ai_menu_design" | "ai_menu_ocr";
+  feature: "ai_menu_design" | "ai_menu_ocr" | "ai_menu_studio";
   provider: "openai" | "gemini" | "demo";
   prompt_or_input: string;
   output_summary: string;
@@ -269,6 +269,14 @@ export interface AuditLog {
   target_id: string;
   details: Record<string, unknown>;
   created_at: string;
+}
+
+export interface PlatformAiConfig {
+  provider: "openai" | "gemini";
+  openai_api_key: string;
+  gemini_api_key: string;
+  updated_at: string | null;
+  updated_by: string | null;
 }
 
 export interface DatabaseState {
@@ -292,4 +300,5 @@ export interface DatabaseState {
   admin_users: AdminUser[];
   audit_logs: AuditLog[];
   ai_usage_logs: AiUsageLog[];
+  platform_ai_config?: PlatformAiConfig;
 }

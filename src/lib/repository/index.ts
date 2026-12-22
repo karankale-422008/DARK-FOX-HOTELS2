@@ -10,6 +10,7 @@ import {
   DeviceType,
   AuditLog,
   AiUsageLog,
+  PlatformAiConfig,
 } from "@/lib/types";
 import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
 import { hashPassword } from "@/lib/auth";
@@ -434,6 +435,38 @@ export function recordPublicVisit(input: {
       iv.last_viewed_at = now;
     }
   });
+}
+
+export function getPlatformAiConfig(db: DatabaseState): PlatformAiConfig {
+  if (!db.platform_ai_config) {
+    db.platform_ai_config = {
+      provider: process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY ? "gemini" : "openai",
+      openai_api_key: "",
+      gemini_api_key: "",
+      updated_at: null,
+      updated_by: null,
+    };
+  }
+  return db.platform_ai_config;
+}
+
+export function getEffectiveAiCredentials(db: DatabaseState): {
+  provider: "openai" | "gemini" | "demo";
+  apiKey: string | null;
+} {
+  const cfg = getPlatformAiConfig(db);
+  const openaiKey = cfg.openai_api_key || process.env.OPENAI_API_KEY || "";
+  const geminiKey = cfg.gemini_api_key || process.env.GEMINI_API_KEY || "";
+
+  if (cfg.provider === "gemini" && geminiKey) {
+    return { provider: "gemini", apiKey: geminiKey };
+  }
+  if (cfg.provider === "openai" && openaiKey) {
+    return { provider: "openai", apiKey: openaiKey };
+  }
+  if (openaiKey) return { provider: "openai", apiKey: openaiKey };
+  if (geminiKey) return { provider: "gemini", apiKey: geminiKey };
+  return { provider: "demo", apiKey: null };
 }
 
 export function getRestaurantPlanCode(db: DatabaseState, restaurantId: string): PlanCode {

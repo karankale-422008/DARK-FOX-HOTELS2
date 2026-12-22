@@ -16,8 +16,12 @@ export async function GET(request: Request) {
   const allLogs = db.ai_usage_logs || [];
 
   const totalRequests = allLogs.length;
-  const designRequests = allLogs.filter((l) => l.feature === "ai_menu_design").length;
-  const ocrRequests = allLogs.filter((l) => l.feature === "ai_menu_ocr").length;
+  const designRequests = allLogs.filter(
+    (l) => l.feature === "ai_menu_design" || l.feature === "ai_menu_studio"
+  ).length;
+  const ocrRequests = allLogs.filter(
+    (l) => l.feature === "ai_menu_ocr" || l.feature === "ai_menu_studio"
+  ).length;
   const totalUnits = allLogs.reduce((sum, l) => sum + (l.units || 1), 0);
 
   let filtered = allLogs;

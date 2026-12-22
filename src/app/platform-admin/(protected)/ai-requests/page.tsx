@@ -108,6 +108,7 @@ export default function AdminAiRequestsPage() {
             className="h-9 rounded-lg border border-zinc-200 px-3 text-sm bg-white"
           >
             <option value="all">All AI Features</option>
+            <option value="ai_menu_studio">AI Menu &amp; Theme Studio</option>
             <option value="ai_menu_design">AI Menu Design</option>
             <option value="ai_menu_ocr">AI Menu OCR</option>
           </select>
@@ -150,10 +151,15 @@ export default function AdminAiRequestsPage() {
                     <td className="py-3 px-4 whitespace-nowrap">
                       <Badge
                         variant={
-                          log.feature === "ai_menu_design" ? "pro" : "outline"
+                          log.feature === "ai_menu_studio" ||
+                          log.feature === "ai_menu_design"
+                            ? "pro"
+                            : "outline"
                         }
                       >
-                        {log.feature === "ai_menu_design"
+                        {log.feature === "ai_menu_studio"
+                          ? "AI Menu Studio"
+                          : log.feature === "ai_menu_design"
                           ? "AI Menu Design"
                           : "AI Menu OCR"}
                       </Badge>

@@ -1,0 +1,157 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getOwnerSession } from "@/lib/auth";
+import { mutateDb, appendAuditLog } from "@/lib/repository";
+import { generateId } from "@/lib/utils";
+
+const applyStudioSchema = z.object({
+  design: z.object({
+    theme: z.enum(["cafe", "indian"]),
+    primary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    secondary_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    description: z.string().trim().max(500),
+    banner: z.object({
+      title: z.string().trim().min(1).max(120),
+      subtitle: z.string().trim().max(240),
+      promo_text: z.string().trim().max(120),
+    }),
+  }),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        description: z.string().trim().max(400).optional().default(""),
+        price_inr: z.coerce.number().min(0).max(100000),
+        category_name: z.string().trim().min(1).max(80),
+        is_veg: z.boolean().optional().default(true),
+      })
+    )
+    .min(1, "Keep at least 1 dish to import"),
+});
+
+export async function POST(request: Request) {
+  const session = await getOwnerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = applyStudioSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid studio payload" },
+        { status: 400 }
+      );
+    }
+
+    const importedCount = mutateDb((db) => {
+      const r = db.restaurants.find((x) => x.id === session.restaurantId);
+      const s = db.restaurant_settings.find(
+        (x) => x.restaurant_id === session.restaurantId
+      );
+      if (!r || !s) throw new Error("Restaurant not found");
+
+      const now = new Date().toISOString();
+
+      // 1. Apply website theme & colors
+      s.theme = parsed.data.design.theme;
+      s.primary_color = parsed.data.design.primary_color;
+      s.secondary_color = parsed.data.design.secondary_color;
+      s.updated_at = now;
+
+      if (parsed.data.design.description) {
+        r.description = parsed.data.design.description;
+      }
+      r.has_unpublished_changes = true;
+      r.updated_at = now;
+
+      // 2. Add AI-designed hero banner
+      const maxBannerOrder = db.banners
+        .filter((b) => b.restaurant_id === session.restaurantId)
+        .reduce((m, b) => Math.max(m, b.display_order), 0);
+
+      db.banners.unshift({
+        id: generateId(),
+        restaurant_id: session.restaurantId,
+        title: parsed.data.design.banner.title,
+        subtitle: parsed.data.design.banner.subtitle,
+        promo_text: parsed.data.design.banner.promo_text,
+        image_url:
+          s.theme === "indian"
+            ? "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1400&q=80"
+            : "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1400&q=80",
+        is_enabled: true,
+        display_order: maxBannerOrder + 1,
+        created_at: now,
+        updated_at: now,
+      });
+
+      // 3. Import extracted items into draft categories & items
+      let maxCatOrder = db.menu_categories
+        .filter((c) => c.restaurant_id === session.restaurantId)
+        .reduce((m, c) => Math.max(m, c.display_order), 0);
+      let maxItemOrder = db.menu_items
+        .filter((i) => i.restaurant_id === session.restaurantId)
+        .reduce((m, i) => Math.max(m, i.display_order), 0);
+
+      for (const draft of parsed.data.items) {
+        let cat = db.menu_categories.find(
+          (c) =>
+            c.restaurant_id === session.restaurantId &&
+            c.name.toLowerCase() === draft.category_name.toLowerCase()
+        );
+        if (!cat) {
+          maxCatOrder += 1;
+          cat = {
+            id: generateId(),
+            restaurant_id: session.restaurantId,
+            name: draft.category_name,
+            description: "",
+            display_order: maxCatOrder,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+          };
+          db.menu_categories.push(cat);
+        }
+
+        maxItemOrder += 1;
+        db.menu_items.push({
+          id: generateId(),
+          restaurant_id: session.restaurantId,
+          category_id: cat.id,
+          name: draft.name,
+          description: draft.description,
+          price_inr: draft.price_inr,
+          image_url: "",
+          is_veg: draft.is_veg,
+          is_available: true,
+          display_order: maxItemOrder,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
+      appendAuditLog(db, {
+        actor_id: session.userId,
+        actor_type: "owner",
+        actor_email: session.email,
+        action: "menu.ai_studio_applied",
+        target_type: "restaurant",
+        target_id: session.restaurantId,
+        details: {
+          theme: s.theme,
+          importedItems: parsed.data.items.length,
+        },
+      });
+
+      return parsed.data.items.length;
+    });
+
+    return NextResponse.json({ ok: true, importedCount });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to apply AI Studio";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+}

@@ -2,11 +2,25 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { UploadCloud, Sparkles, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  UploadCloud,
+  Sparkles,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  Wand2,
+  Palette,
+} from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { ExtractedMenuItemDraft } from "@/lib/types";
+import type { ExtractedMenuItemDraft, ThemeType } from "@/lib/types";
 
 interface UploadedPhoto {
   id: string;
@@ -16,15 +30,30 @@ interface UploadedPhoto {
   dataUrl: string;
 }
 
-export default function MenuUploadPage() {
+interface StudioDesign {
+  theme: ThemeType;
+  primary_color: string;
+  secondary_color: string;
+  description: string;
+  banner: {
+    title: string;
+    subtitle: string;
+    promo_text: string;
+  };
+  rationale: string;
+}
+
+export default function UnifiedAiMenuStudioPage() {
   const router = useRouter();
   const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
-  const [processing, setProcessing] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [styleNote, setStyleNote] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
-  const [isDemoMode, setIsDemoMode] = useState(false);
-  const [extracted, setExtracted] = useState<ExtractedMenuItemDraft[]>([]);
-  const [importedMsg, setImportedMsg] = useState("");
+  const [provider, setProvider] = useState<"openai" | "gemini" | "demo">("demo");
+  const [design, setDesign] = useState<StudioDesign | null>(null);
+  const [items, setItems] = useState<ExtractedMenuItemDraft[]>([]);
+  const [appliedMsg, setAppliedMsg] = useState("");
 
   function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
     setError("");
@@ -53,13 +82,13 @@ export default function MenuUploadPage() {
     }
   }
 
-  async function runExtraction() {
+  async function runAnalyze() {
     if (photos.length === 0) return;
-    setProcessing(true);
+    setAnalyzing(true);
     setError("");
-    setImportedMsg("");
+    setAppliedMsg("");
     try {
-      const res = await fetch("/api/owner/ocr", {
+      const res = await fetch("/api/owner/ai-studio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -69,65 +98,83 @@ export default function MenuUploadPage() {
             size: p.size,
             dataUrl: p.dataUrl,
           })),
+          styleNote,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Extraction failed");
+        setError(data.error || "Analysis failed");
         return;
       }
-      setIsDemoMode(Boolean(data.isDemoMode));
-      setExtracted(data.items || []);
+      setProvider(data.provider || "demo");
+      setDesign(data.design || null);
+      setItems(data.items || []);
     } catch {
-      setError("Network error while processing menu photos.");
+      setError("Network error while analyzing menu card.");
     } finally {
-      setProcessing(false);
+      setAnalyzing(false);
     }
   }
 
-  function updateDraft(idx: number, patch: Partial<ExtractedMenuItemDraft>) {
-    setExtracted((prev) =>
+  function updateItem(idx: number, patch: Partial<ExtractedMenuItemDraft>) {
+    setItems((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, ...patch } : item))
     );
   }
 
-  function removeDraft(idx: number) {
-    setExtracted((prev) => prev.filter((_, i) => i !== idx));
+  function removeItem(idx: number) {
+    setItems((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function importToDraft() {
-    if (extracted.length === 0) return;
-    setImporting(true);
+  async function applyAllToDraft() {
+    if (!design || items.length === 0) return;
+    setApplying(true);
     setError("");
     try {
-      const res = await fetch("/api/owner/ocr/import", {
+      const res = await fetch("/api/owner/ai-studio/apply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: extracted }),
+        body: JSON.stringify({
+          design: {
+            theme: design.theme,
+            primary_color: design.primary_color,
+            secondary_color: design.secondary_color,
+            description: design.description,
+            banner: design.banner,
+          },
+          items,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Import failed");
+        setError(data.error || "Failed to apply AI studio changes");
         return;
       }
-      setImportedMsg(
-        `Imported ${data.importedCount} items into your draft menu. Review them in Menu Management before publishing.`
+      setAppliedMsg(
+        `Applied ${
+          design.theme === "indian" ? "Traditional Indian" : "Cafe Style"
+        } theme, hero banner, and ${
+          data.importedCount
+        } menu items to your draft! Click "Publish Changes" in the top bar to go live.`
       );
-      setExtracted([]);
+      setDesign(null);
+      setItems([]);
       router.refresh();
+    } catch {
+      setError("Network error while applying changes.");
     } finally {
-      setImporting(false);
+      setApplying(false);
     }
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6 max-w-6xl">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-          AI Menu Card Upload &amp; Extraction
+          AI Menu &amp; Website Studio
         </h1>
         <p className="text-sm text-zinc-500 mt-0.5">
-          Upload photographs of your physical menu card. Extracted dishes always open as an editable draft and are never auto-published.
+          Upload your physical menu card photograph. AI will analyze its visual theme, design your matching Darkfox website, and extract all dishes into an editable draft.
         </p>
       </div>
 
@@ -138,11 +185,11 @@ export default function MenuUploadPage() {
         </div>
       )}
 
-      {importedMsg && (
+      {appliedMsg && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 flex items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            {importedMsg}
+            {appliedMsg}
           </span>
           <Button size="sm" onClick={() => router.push("/dashboard/menu")}>
             Open Menu Editor
@@ -150,21 +197,22 @@ export default function MenuUploadPage() {
         </div>
       )}
 
+      {/* Step 1: Upload Menu Card */}
       <Card>
         <CardHeader>
-          <CardTitle>1. Upload Menu Card Photographs</CardTitle>
+          <CardTitle>1. Upload Menu Card Photograph(s)</CardTitle>
           <CardDescription>
-            Supports JPG, PNG, and WebP up to 5 MB each (max 6 pages).
+            Supports JPG, PNG, and WebP up to 5 MB each. AI reads both the dishes and the card&apos;s visual aesthetic.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/70 py-10 px-4 cursor-pointer transition-colors">
+          <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/70 py-9 px-4 cursor-pointer transition-colors">
             <UploadCloud className="w-8 h-8 text-zinc-400 mb-2" />
             <span className="text-sm font-medium text-zinc-800">
-              Click to select menu card photos
+              Click to upload menu card photos
             </span>
             <span className="text-xs text-zinc-500 mt-1">
-              Clear, well-lit photos give the highest accuracy
+              Up to 6 pages — clear lighting gives best OCR &amp; colour accuracy
             </span>
             <input
               type="file"
@@ -176,12 +224,12 @@ export default function MenuUploadPage() {
           </label>
 
           {photos.length > 0 && (
-            <div>
+            <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {photos.map((photo) => (
                   <div
                     key={photo.id}
-                    className="relative group rounded-xl border border-zinc-200 overflow-hidden bg-white"
+                    className="relative rounded-xl border border-zinc-200 overflow-hidden bg-white"
                   >
                     <img
                       src={photo.dataUrl}
@@ -204,10 +252,20 @@ export default function MenuUploadPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-4 flex justify-end">
-                <Button onClick={runExtraction} disabled={processing}>
-                  <Sparkles className="w-4 h-4" />
-                  {processing ? "Extracting Menu Items..." : "Extract Menu Items"}
+
+              <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                <input
+                  type="text"
+                  value={styleNote}
+                  onChange={(e) => setStyleNote(e.target.value)}
+                  placeholder="Optional style note (e.g. 'Keep royal saffron feel' or 'Minimalist Bandra cafe')"
+                  className="flex-1 h-10 rounded-lg border border-zinc-200 px-3 text-sm"
+                />
+                <Button onClick={runAnalyze} disabled={analyzing} size="lg">
+                  <Wand2 className="w-4 h-4" />
+                  {analyzing
+                    ? "Analyzing Menu & Designing..."
+                    : "Analyze Menu & Design Website"}
                 </Button>
               </div>
             </div>
@@ -215,107 +273,251 @@ export default function MenuUploadPage() {
         </CardContent>
       </Card>
 
-      {extracted.length > 0 && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>2. Review &amp; Edit Extracted Draft</CardTitle>
-              <CardDescription>
-                Edit names, categories, descriptions, or ₹ prices before importing to your draft menu.
-              </CardDescription>
-            </div>
-            {isDemoMode && (
-              <Badge variant="warning">Demo Extraction Mode (No Vision Key)</Badge>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {extracted.map((item, idx) => (
-              <div
-                key={item.temp_id}
-                className="rounded-xl border border-zinc-200 p-3.5 grid gap-3 sm:grid-cols-12 items-start bg-zinc-50/40"
-              >
-                <div className="sm:col-span-3">
-                  <label className="block text-[11px] text-zinc-500 mb-1">
-                    Dish Name
+      {/* Step 2: Unified AI Website Design + Extracted Dishes */}
+      {design && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle>2. AI-Matched Website Theme &amp; Style</CardTitle>
+                <CardDescription>{design.rationale}</CardDescription>
+              </div>
+              <Badge variant={provider === "demo" ? "warning" : "success"}>
+                {provider === "demo"
+                  ? "Demo Vision Mode (Set API key in Super Admin)"
+                  : `Powered by ${provider.toUpperCase()} Vision`}
+              </Badge>
+            </CardHeader>
+            <CardContent className="grid gap-6 md:grid-cols-2">
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-500 mb-1">
+                      Matched Theme
+                    </label>
+                    <select
+                      value={design.theme}
+                      onChange={(e) =>
+                        setDesign({
+                          ...design,
+                          theme: e.target.value as ThemeType,
+                        })
+                      }
+                      className="w-full h-9 rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+                    >
+                      <option value="cafe">Cafe Style</option>
+                      <option value="indian">Traditional Indian Style</option>
+                    </select>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <label className="block text-xs text-zinc-500 mb-1">
+                        Primary
+                      </label>
+                      <input
+                        type="color"
+                        value={design.primary_color}
+                        onChange={(e) =>
+                          setDesign({ ...design, primary_color: e.target.value })
+                        }
+                        className="w-full h-9 rounded border border-zinc-200 cursor-pointer"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="block text-xs text-zinc-500 mb-1">
+                        Secondary
+                      </label>
+                      <input
+                        type="color"
+                        value={design.secondary_color}
+                        onChange={(e) =>
+                          setDesign({ ...design, secondary_color: e.target.value })
+                        }
+                        className="w-full h-9 rounded border border-zinc-200 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-500 mb-1">
+                    Restaurant Tagline
                   </label>
                   <input
                     type="text"
-                    value={item.name}
-                    onChange={(e) => updateDraft(idx, { name: e.target.value })}
-                    className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium"
+                    value={design.description}
+                    onChange={(e) =>
+                      setDesign({ ...design, description: e.target.value })
+                    }
+                    className="w-full h-9 rounded-lg border border-zinc-200 px-3 text-xs"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] text-zinc-500 mb-1">
-                    Category
+
+                <div>
+                  <label className="block text-xs text-zinc-500 mb-1">
+                    Hero Banner Headline
                   </label>
                   <input
                     type="text"
-                    value={item.category_name}
+                    value={design.banner.title}
                     onChange={(e) =>
-                      updateDraft(idx, { category_name: e.target.value })
+                      setDesign({
+                        ...design,
+                        banner: { ...design.banner, title: e.target.value },
+                      })
                     }
-                    className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
+                    className="w-full h-9 rounded-lg border border-zinc-200 px-3 text-xs"
                   />
-                </div>
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] text-zinc-500 mb-1">
-                    Description
-                  </label>
-                  <input
-                    type="text"
-                    value={item.description}
-                    onChange={(e) =>
-                      updateDraft(idx, { description: e.target.value })
-                    }
-                    className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] text-zinc-500 mb-1">
-                    Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    value={item.price_inr}
-                    onChange={(e) =>
-                      updateDraft(idx, { price_inr: Number(e.target.value) })
-                    }
-                    className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-1 flex items-center justify-end gap-1.5 pt-5">
-                  <button
-                    type="button"
-                    onClick={() => updateDraft(idx, { is_veg: !item.is_veg })}
-                    className={`h-8 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
-                      item.is_veg
-                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                        : "border-red-300 bg-red-50 text-red-700"
-                    }`}
-                  >
-                    {item.is_veg ? "Veg" : "Non"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeDraft(idx)}
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </div>
-            ))}
 
-            <div className="pt-3 flex justify-end">
-              <Button onClick={importToDraft} disabled={importing}>
-                {importing
-                  ? "Importing..."
-                  : `Import ${extracted.length} Items to Draft Menu`}
+              {/* Live Theme Preview */}
+              <div
+                className="rounded-2xl border p-4 space-y-3"
+                style={{
+                  backgroundColor:
+                    design.theme === "indian" ? "#FFFBF2" : "#FAF6F0",
+                  borderColor: `${design.secondary_color}66`,
+                  color: design.theme === "indian" ? "#3B170E" : "#2C1E18",
+                }}
+              >
+                <div
+                  className="rounded-xl p-4 text-white"
+                  style={{ backgroundColor: design.primary_color }}
+                >
+                  <span
+                    className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider mb-1.5"
+                    style={{ backgroundColor: design.secondary_color }}
+                  >
+                    {design.banner.promo_text}
+                  </span>
+                  <h3 className="font-serif text-lg font-bold">
+                    {design.banner.title}
+                  </h3>
+                  <p className="text-xs opacity-90 mt-0.5">
+                    {design.banner.subtitle}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white p-3 border border-black/5 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Palette
+                      className="w-4 h-4"
+                      style={{ color: design.primary_color }}
+                    />
+                    <span className="text-xs font-medium">
+                      {items[0]?.name || "Signature Dish"}
+                    </span>
+                  </div>
+                  <span
+                    className="text-xs font-semibold px-2.5 py-0.5 rounded-lg text-white"
+                    style={{ backgroundColor: design.secondary_color }}
+                  >
+                    ₹{items[0]?.price_inr || 340}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Extracted Menu Items */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle>
+                  3. Review Extracted Menu Items ({items.length})
+                </CardTitle>
+                <CardDescription>
+                  Edit any dish name, category, description, or ₹ price before applying to your draft.
+                </CardDescription>
+              </div>
+              <Button onClick={applyAllToDraft} disabled={applying}>
+                <Sparkles className="w-4 h-4" />
+                {applying
+                  ? "Applying..."
+                  : "Apply Theme & Import Items to Draft"}
               </Button>
-            </div>
-          </CardContent>
-        </Card>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {items.map((item, idx) => (
+                <div
+                  key={item.temp_id}
+                  className="rounded-xl border border-zinc-200 p-3 grid gap-2.5 sm:grid-cols-12 items-start bg-zinc-50/40"
+                >
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] text-zinc-500 mb-1">
+                      Dish Name
+                    </label>
+                    <input
+                      type="text"
+                      value={item.name}
+                      onChange={(e) => updateItem(idx, { name: e.target.value })}
+                      className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] text-zinc-500 mb-1">
+                      Category
+                    </label>
+                    <input
+                      type="text"
+                      value={item.category_name}
+                      onChange={(e) =>
+                        updateItem(idx, { category_name: e.target.value })
+                      }
+                      className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] text-zinc-500 mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={item.description}
+                      onChange={(e) =>
+                        updateItem(idx, { description: e.target.value })
+                      }
+                      className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] text-zinc-500 mb-1">
+                      Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={item.price_inr}
+                      onChange={(e) =>
+                        updateItem(idx, { price_inr: Number(e.target.value) })
+                      }
+                      className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-1 flex items-center justify-end gap-1.5 pt-5">
+                    <button
+                      type="button"
+                      onClick={() => updateItem(idx, { is_veg: !item.is_veg })}
+                      className={`h-8 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                        item.is_veg
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                          : "border-red-300 bg-red-50 text-red-700"
+                      }`}
+                    >
+                      {item.is_veg ? "Veg" : "Non"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeItem(idx)}
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );
