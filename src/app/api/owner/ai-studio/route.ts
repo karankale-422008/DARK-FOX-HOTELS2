@@ -116,8 +116,9 @@ function normalizeStudioResult(
   };
 }
 
-async function runOpenAiVision(
+async function runOpenRouterVision(
   apiKey: string,
+  model: string,
   imageDataUrls: string[],
   styleNote: string,
   restaurantName: string
@@ -137,77 +138,28 @@ async function runOpenAiVision(
       })),
     ];
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://darkfox.in",
+        "X-Title": "DARKFOX.IN",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model,
         response_format: { type: "json_object" },
         messages: [{ role: "user", content }],
-        max_tokens: 2000,
+        max_tokens: 2200,
       }),
     });
     if (!res.ok) return null;
     const data = await res.json();
     const text = data.choices?.[0]?.message?.content;
     if (!text) return null;
-    return normalizeStudioResult(JSON.parse(text), restaurantName);
-  } catch {
-    return null;
-  }
-}
-
-async function runGeminiVision(
-  apiKey: string,
-  images: Array<{ mimeType: string; dataUrl: string }>,
-  styleNote: string,
-  restaurantName: string
-): Promise<StudioPayload | null> {
-  try {
-    const parts: Array<
-      | { text: string }
-      | { inlineData: { mimeType: string; data: string } }
-    > = [
-      {
-        text: `${STUDIO_SYSTEM_PROMPT}\nRestaurant Name: "${restaurantName}"\nOwner Style Note: "${styleNote || "Match the uploaded menu card aesthetic"}"`,
-      },
-    ];
-
-    for (const img of images.slice(0, 4)) {
-      const base64 = img.dataUrl.includes(",")
-        ? img.dataUrl.split(",")[1]
-        : img.dataUrl;
-      parts.push({
-        inlineData: {
-          mimeType: img.mimeType || "image/jpeg",
-          data: base64,
-        },
-      });
-    }
-
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return null;
-    return normalizeStudioResult(JSON.parse(text), restaurantName);
+    // Strip markdown code fences if a model wraps JSON in ```json
+    const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    return normalizeStudioResult(JSON.parse(cleaned), restaurantName);
   } catch {
     return null;
   }
@@ -359,25 +311,18 @@ export async function POST(request: Request) {
     const restaurantName = restaurant?.name || "Your Restaurant";
     const creds = getEffectiveAiCredentials(db);
 
-    let activeProvider: "openai" | "gemini" | "demo" = "demo";
+    let activeProvider: "openrouter" | "demo" = "demo";
     let result: StudioPayload | null = null;
 
-    if (creds.provider === "openai" && creds.apiKey) {
-      result = await runOpenAiVision(
+    if (creds.provider === "openrouter" && creds.apiKey) {
+      result = await runOpenRouterVision(
         creds.apiKey,
+        creds.model,
         images.map((i) => i.dataUrl),
         styleNote,
         restaurantName
       );
-      if (result) activeProvider = "openai";
-    } else if (creds.provider === "gemini" && creds.apiKey) {
-      result = await runGeminiVision(
-        creds.apiKey,
-        images,
-        styleNote,
-        restaurantName
-      );
-      if (result) activeProvider = "gemini";
+      if (result) activeProvider = "openrouter";
     }
 
     if (!result) {

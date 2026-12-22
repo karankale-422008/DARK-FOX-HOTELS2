@@ -50,7 +50,7 @@ export default function UnifiedAiMenuStudioPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
-  const [provider, setProvider] = useState<"openai" | "gemini" | "demo">("demo");
+  const [provider, setProvider] = useState<"openrouter" | "demo">("demo");
   const [design, setDesign] = useState<StudioDesign | null>(null);
   const [items, setItems] = useState<ExtractedMenuItemDraft[]>([]);
   const [appliedMsg, setAppliedMsg] = useState("");

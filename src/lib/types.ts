@@ -171,7 +171,7 @@ export interface MenuExtractionJob {
   restaurant_id: string;
   upload_ids: string[];
   status: "pending" | "processing" | "completed" | "failed";
-  provider: "openai" | "gemini" | "demo";
+  provider: "openrouter" | "openai" | "gemini" | "demo";
   extracted_payload: ExtractedMenuItemDraft[];
   created_at: string;
 }
@@ -251,7 +251,7 @@ export interface AiUsageLog {
   user_id: string;
   user_email: string;
   feature: "ai_menu_design" | "ai_menu_ocr" | "ai_menu_studio";
-  provider: "openai" | "gemini" | "demo";
+  provider: "openrouter" | "openai" | "gemini" | "demo";
   prompt_or_input: string;
   output_summary: string;
   status: "completed" | "failed";
@@ -272,9 +272,8 @@ export interface AuditLog {
 }
 
 export interface PlatformAiConfig {
-  provider: "openai" | "gemini";
-  openai_api_key: string;
-  gemini_api_key: string;
+  openrouter_api_key: string;
+  model: string;
   updated_at: string | null;
   updated_by: string | null;
 }

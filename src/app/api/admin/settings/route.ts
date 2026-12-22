@@ -12,16 +12,14 @@ import { isSupabaseServerConfigured } from "@/lib/supabase/server";
 
 function maskKey(key: string): string {
   if (!key) return "";
-  if (key.length <= 8) return "••••••••";
-  return `${key.slice(0, 5)}••••••••${key.slice(-4)}`;
+  if (key.length <= 10) return "••••••••";
+  return `${key.slice(0, 8)}••••••••${key.slice(-4)}`;
 }
 
 const patchSchema = z.object({
-  provider: z.enum(["openai", "gemini"]).optional(),
-  openai_api_key: z.string().trim().max(300).optional(),
-  gemini_api_key: z.string().trim().max(300).optional(),
-  clear_openai: z.boolean().optional(),
-  clear_gemini: z.boolean().optional(),
+  openrouter_api_key: z.string().trim().max(300).optional(),
+  model: z.string().trim().min(2).max(120).optional(),
+  clear_key: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -33,27 +31,18 @@ export async function GET() {
   const db = getDb();
   const cfg = getPlatformAiConfig(db);
   const effective = getEffectiveAiCredentials(db);
-
-  const openaiFromEnv = Boolean(process.env.OPENAI_API_KEY);
-  const geminiFromEnv = Boolean(process.env.GEMINI_API_KEY);
+  const envConfigured = Boolean(process.env.OPENROUTER_API_KEY);
 
   return NextResponse.json({
     supabaseConfigured: isSupabaseServerConfigured(),
     ai: {
-      selectedProvider: cfg.provider,
       effectiveProvider: effective.provider,
-      hasOpenAiKey: Boolean(cfg.openai_api_key) || openaiFromEnv,
-      openAiSource: cfg.openai_api_key ? "admin_panel" : openaiFromEnv ? "env" : "none",
-      openAiMasked: cfg.openai_api_key
-        ? maskKey(cfg.openai_api_key)
-        : openaiFromEnv
-        ? "Configured via ENV"
-        : "",
-      hasGeminiKey: Boolean(cfg.gemini_api_key) || geminiFromEnv,
-      geminiSource: cfg.gemini_api_key ? "admin_panel" : geminiFromEnv ? "env" : "none",
-      geminiMasked: cfg.gemini_api_key
-        ? maskKey(cfg.gemini_api_key)
-        : geminiFromEnv
+      model: cfg.model || "google/gemini-2.5-flash",
+      hasKey: Boolean(cfg.openrouter_api_key) || envConfigured,
+      source: cfg.openrouter_api_key ? "admin_panel" : envConfigured ? "env" : "none",
+      maskedKey: cfg.openrouter_api_key
+        ? maskKey(cfg.openrouter_api_key)
+        : envConfigured
         ? "Configured via ENV"
         : "",
       updatedAt: cfg.updated_at,
@@ -82,19 +71,13 @@ export async function PATCH(request: Request) {
       const cfg = getPlatformAiConfig(db);
       const now = new Date().toISOString();
 
-      if (parsed.data.provider) {
-        cfg.provider = parsed.data.provider;
+      if (parsed.data.model) {
+        cfg.model = parsed.data.model;
       }
-      if (parsed.data.clear_openai) {
-        cfg.openai_api_key = "";
-      } else if (parsed.data.openai_api_key) {
-        cfg.openai_api_key = parsed.data.openai_api_key;
-      }
-
-      if (parsed.data.clear_gemini) {
-        cfg.gemini_api_key = "";
-      } else if (parsed.data.gemini_api_key) {
-        cfg.gemini_api_key = parsed.data.gemini_api_key;
+      if (parsed.data.clear_key) {
+        cfg.openrouter_api_key = "";
+      } else if (parsed.data.openrouter_api_key) {
+        cfg.openrouter_api_key = parsed.data.openrouter_api_key;
       }
 
       cfg.updated_at = now;
@@ -104,13 +87,12 @@ export async function PATCH(request: Request) {
         actor_id: session.adminId,
         actor_type: "admin",
         actor_email: session.email,
-        action: "platform.ai_settings_updated",
+        action: "platform.openrouter_updated",
         target_type: "platform_config",
-        target_id: "ai_vision",
+        target_id: "openrouter",
         details: {
-          provider: cfg.provider,
-          openAiConfigured: Boolean(cfg.openai_api_key),
-          geminiConfigured: Boolean(cfg.gemini_api_key),
+          model: cfg.model,
+          keyConfigured: Boolean(cfg.openrouter_api_key),
         },
       });
     });
@@ -118,7 +100,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json(
-      { error: "Failed to save AI settings" },
+      { error: "Failed to save OpenRouter settings" },
       { status: 500 }
     );
   }

@@ -440,9 +440,8 @@ export function recordPublicVisit(input: {
 export function getPlatformAiConfig(db: DatabaseState): PlatformAiConfig {
   if (!db.platform_ai_config) {
     db.platform_ai_config = {
-      provider: process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY ? "gemini" : "openai",
-      openai_api_key: "",
-      gemini_api_key: "",
+      openrouter_api_key: "",
+      model: "google/gemini-2.5-flash",
       updated_at: null,
       updated_by: null,
     };
@@ -451,22 +450,20 @@ export function getPlatformAiConfig(db: DatabaseState): PlatformAiConfig {
 }
 
 export function getEffectiveAiCredentials(db: DatabaseState): {
-  provider: "openai" | "gemini" | "demo";
+  provider: "openrouter" | "demo";
   apiKey: string | null;
+  model: string;
 } {
   const cfg = getPlatformAiConfig(db);
-  const openaiKey = cfg.openai_api_key || process.env.OPENAI_API_KEY || "";
-  const geminiKey = cfg.gemini_api_key || process.env.GEMINI_API_KEY || "";
-
-  if (cfg.provider === "gemini" && geminiKey) {
-    return { provider: "gemini", apiKey: geminiKey };
+  const key = cfg.openrouter_api_key || process.env.OPENROUTER_API_KEY || "";
+  if (key) {
+    return {
+      provider: "openrouter",
+      apiKey: key,
+      model: cfg.model || "google/gemini-2.5-flash",
+    };
   }
-  if (cfg.provider === "openai" && openaiKey) {
-    return { provider: "openai", apiKey: openaiKey };
-  }
-  if (openaiKey) return { provider: "openai", apiKey: openaiKey };
-  if (geminiKey) return { provider: "gemini", apiKey: geminiKey };
-  return { provider: "demo", apiKey: null };
+  return { provider: "demo", apiKey: null, model: "demo" };
 }
 
 export function getRestaurantPlanCode(db: DatabaseState, restaurantId: string): PlanCode {
