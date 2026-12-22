@@ -187,6 +187,14 @@ export default function UnifiedAiMenuStudioPage() {
         return;
       }
       setPublishedSlug(data.published ? data.slug || "" : "");
+      if (data.published && data.slug && data.snapshot) {
+        try {
+          localStorage.setItem(
+            `darkfox_published_${data.slug}`,
+            JSON.stringify(data.snapshot)
+          );
+        } catch {}
+      }
       setAppliedMsg(
         data.published
           ? `Published ${

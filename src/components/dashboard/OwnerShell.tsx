@@ -71,6 +71,15 @@ export function OwnerShell({
     try {
       const res = await fetch("/api/owner/publish", { method: "POST" });
       if (res.ok) {
+        const data = await res.json();
+        if (data.slug && data.snapshot) {
+          try {
+            localStorage.setItem(
+              `darkfox_published_${data.slug}`,
+              JSON.stringify(data.snapshot)
+            );
+          } catch {}
+        }
         setPublishedToast(true);
         setTimeout(() => setPublishedToast(false), 3000);
         router.refresh();

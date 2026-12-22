@@ -30,12 +30,30 @@ function detectDeviceType(): "mobile" | "tablet" | "desktop" {
 }
 
 export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
+  const [activeSnapshot, setActiveSnapshot] = useState<MenuSnapshot>(snapshot);
   const [searchQuery, setSearchQuery] = useState("");
   const [vegOnly, setVegOnly] = useState(false);
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
     snapshot.categories[0]?.id || "all"
   );
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(
+        `darkfox_published_${snapshot.restaurant.slug}`
+      );
+      if (cached) {
+        const parsed = JSON.parse(cached) as MenuSnapshot;
+        if (parsed && parsed.restaurant && Array.isArray(parsed.items)) {
+          setActiveSnapshot(parsed);
+          if (parsed.categories[0]?.id) {
+            setActiveCategoryId(parsed.categories[0].id);
+          }
+        }
+      }
+    } catch {}
+  }, [snapshot.restaurant.slug]);
 
   useEffect(() => {
     const sessionId = getOrCreateAnonSessionId();
@@ -92,8 +110,8 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
   }
 
   const visibleItems = useMemo(() => {
-    return snapshot.items.filter((item) => {
-      if (!snapshot.settings.show_unavailable_items && !item.is_available) {
+    return activeSnapshot.items.filter((item) => {
+      if (!activeSnapshot.settings.show_unavailable_items && !item.is_available) {
         return false;
       }
       if (vegOnly && !item.is_veg) return false;
@@ -106,10 +124,10 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
       }
       return true;
     });
-  }, [snapshot.items, snapshot.settings.show_unavailable_items, vegOnly, searchQuery]);
+  }, [activeSnapshot.items, activeSnapshot.settings.show_unavailable_items, vegOnly, searchQuery]);
 
   const themeProps = {
-    snapshot,
+    snapshot: activeSnapshot,
     visibleItems,
     searchQuery,
     setSearchQuery,
@@ -122,7 +140,7 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
     onCloseItem: () => setSelectedItem(null),
   };
 
-  if (snapshot.settings.theme === "indian") {
+  if (activeSnapshot.settings.theme === "indian") {
     return <IndianTheme {...themeProps} />;
   }
   return <CafeTheme {...themeProps} />;

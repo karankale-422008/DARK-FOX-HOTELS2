@@ -20,7 +20,7 @@ export async function POST() {
     if (r) {
       revalidatePath(`/m/${r.slug}`);
     }
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: true, slug: r?.slug, ...result });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Publish failed";
     return NextResponse.json({ error: msg }, { status: 400 });

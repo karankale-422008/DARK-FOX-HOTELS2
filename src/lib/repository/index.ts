@@ -322,7 +322,7 @@ export function publishRestaurantMenu(restaurantId: string, actorUserId: string,
       details: { version: nextVersionNumber },
     });
 
-    return { version: nextVersionNumber, published_at: now };
+    return { version: nextVersionNumber, published_at: now, snapshot };
   });
 }
 

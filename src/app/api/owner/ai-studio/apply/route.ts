@@ -187,8 +187,14 @@ export async function POST(request: Request) {
     });
 
     let published = false;
+    let snapshot = null;
     if (parsed.data.publishNow) {
-      publishRestaurantMenu(session.restaurantId, session.userId, session.email);
+      const pub = publishRestaurantMenu(
+        session.restaurantId,
+        session.userId,
+        session.email
+      );
+      snapshot = pub.snapshot;
       revalidatePath(`/m/${slug}`);
       published = true;
     }
@@ -198,6 +204,7 @@ export async function POST(request: Request) {
       importedCount,
       slug,
       published,
+      snapshot,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to apply AI Studio";
