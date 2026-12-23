@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { recordPublicVisit } from "@/lib/repository";
+import { ensureDbLoaded, persistDbToSupabase, recordPublicVisit } from "@/lib/repository";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const eventSchema = z.object({
@@ -30,7 +30,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid event" }, { status: 400 });
     }
 
+    await ensureDbLoaded();
     recordPublicVisit(parsed.data);
+    await persistDbToSupabase();
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Failed to record event" }, { status: 400 });

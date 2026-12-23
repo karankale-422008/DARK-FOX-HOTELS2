@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getOwnerSession, getRegisteredAccountsFromCookie } from "@/lib/auth";
 import {
   getDb,
+  ensureDbLoaded,
   getRestaurantPlanCode,
   ensureOwnerRestaurantInDb,
 } from "@/lib/repository";
@@ -13,6 +14,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  await ensureDbLoaded();
   const session = await getOwnerSession();
   if (!session) {
     redirect("/login");

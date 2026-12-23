@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, registerRestaurantOwner } from "@/lib/repository";
+import {
+  getDb,
+  ensureDbLoaded,
+  persistDbToSupabase,
+  registerRestaurantOwner,
+} from "@/lib/repository";
 import {
   createOwnerSessionToken,
   setOwnerSessionCookie,
@@ -36,7 +41,9 @@ export async function POST(request: Request) {
       );
     }
 
+    await ensureDbLoaded();
     const { userId, restaurant } = registerRestaurantOwner(parsed.data);
+    await persistDbToSupabase();
     const db = getDb();
     const createdUser = db.users.find((u) => u.id === userId);
     const normalizedEmail = parsed.data.email.trim().toLowerCase();

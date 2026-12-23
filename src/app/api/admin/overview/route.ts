@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
-import { getDb } from "@/lib/repository";
+import { getDb, ensureDbLoaded } from "@/lib/repository";
 
 export async function GET() {
   const session = await getAdminSession();
@@ -8,6 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await ensureDbLoaded();
   const db = getDb();
   const totalRestaurants = db.restaurants.length;
   const activeRestaurants = db.restaurants.filter((r) => r.status === "active").length;

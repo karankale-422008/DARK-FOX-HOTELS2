@@ -66,6 +66,52 @@ function saveDb(state: DatabaseState): void {
   }
 }
 
+export async function ensureDbLoaded(): Promise<DatabaseState> {
+  if (isSupabaseServerConfigured()) {
+    try {
+      const sb = createSupabaseServiceClient();
+      if (sb) {
+        const { data } = await sb
+          .from("darkfox_store")
+          .select("state")
+          .eq("id", "primary")
+          .maybeSingle();
+        if (data?.state && Array.isArray((data.state as DatabaseState).restaurants)) {
+          const loaded = data.state as DatabaseState;
+          if (!Array.isArray(loaded.ai_usage_logs)) loaded.ai_usage_logs = [];
+          globalForDb.__darkfoxDb = loaded;
+          return loaded;
+        }
+        // First-time boot: seed Supabase darkfox_store
+        const initial = loadDb();
+        await sb.from("darkfox_store").upsert(
+          { id: "primary", state: initial, updated_at: new Date().toISOString() },
+          { onConflict: "id" }
+        );
+        return initial;
+      }
+    } catch {
+      // Fallback to local file/memory
+    }
+  }
+  return loadDb();
+}
+
+export async function persistDbToSupabase(): Promise<void> {
+  if (!isSupabaseServerConfigured()) return;
+  try {
+    const sb = createSupabaseServiceClient();
+    if (!sb) return;
+    const state = loadDb();
+    await sb.from("darkfox_store").upsert(
+      { id: "primary", state, updated_at: new Date().toISOString() },
+      { onConflict: "id" }
+    );
+  } catch {
+    // Non-fatal
+  }
+}
+
 export function getDb(): DatabaseState {
   return loadDb();
 }
@@ -423,6 +469,8 @@ export async function publishRestaurantMenu(
     }
   }
 
+  await persistDbToSupabase();
+
   return {
     version: result.version,
     published_at: result.published_at,
@@ -468,6 +516,7 @@ export async function getPublishedMenuBySlug(slug: string): Promise<{
     }
   }
 
+  await ensureDbLoaded();
   const db = getDb();
   const r = db.restaurants.find((x) => x.slug === slug);
   if (!r) return { status: "not_found" };
@@ -755,6 +804,7 @@ export function ensureOwnerRestaurantInDb(
 }
 
 export async function getHydratedOwnerSession(): Promise<OwnerSessionPayload | null> {
+  await ensureDbLoaded();
   const session = await getOwnerSession();
   if (!session) return null;
   const regAccounts = await getRegisteredAccountsFromCookie();

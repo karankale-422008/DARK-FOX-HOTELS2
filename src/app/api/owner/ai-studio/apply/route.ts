@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   getHydratedOwnerSession,
   mutateDb,
+  persistDbToSupabase,
   appendAuditLog,
   publishRestaurantMenu,
 } from "@/lib/repository";
@@ -212,6 +213,8 @@ export async function POST(request: Request) {
       snapshot = pub.snapshot;
       revalidatePath(`/m/${slug}`);
       published = true;
+    } else {
+      await persistDbToSupabase();
     }
 
     return NextResponse.json({

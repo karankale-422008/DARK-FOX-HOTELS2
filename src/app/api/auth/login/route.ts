@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, hydrateRegisteredAccountIntoDb } from "@/lib/repository";
+import {
+  getDb,
+  ensureDbLoaded,
+  persistDbToSupabase,
+  hydrateRegisteredAccountIntoDb,
+} from "@/lib/repository";
 import {
   createOwnerSessionToken,
   setOwnerSessionCookie,
@@ -34,6 +39,7 @@ export async function POST(request: Request) {
       );
     }
 
+    await ensureDbLoaded();
     const db = getDb();
     const email = parsed.data.email.toLowerCase();
     let user = db.users.find((u) => u.email.toLowerCase() === email);
@@ -56,6 +62,7 @@ export async function POST(request: Request) {
       );
       if (matched && verifyPassword(parsed.data.password, matched.passwordHash)) {
         restaurant = hydrateRegisteredAccountIntoDb(matched);
+        await persistDbToSupabase();
         const refreshedDb = getDb();
         user = refreshedDb.users.find((u) => u.id === matched.userId);
       }

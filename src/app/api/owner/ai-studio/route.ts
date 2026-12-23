@@ -3,6 +3,7 @@ import {
   getDb,
   getHydratedOwnerSession,
   mutateDb,
+  persistDbToSupabase,
   getEffectiveAiCredentials,
   appendAiUsageLog,
   appendAuditLog,
@@ -522,6 +523,8 @@ export async function POST(request: Request) {
         },
       });
     });
+
+    await persistDbToSupabase();
 
     return NextResponse.json({
       provider: activeProvider,

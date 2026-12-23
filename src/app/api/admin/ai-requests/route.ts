@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
-import { getDb } from "@/lib/repository";
+import { getDb, ensureDbLoaded } from "@/lib/repository";
 
 export async function GET(request: Request) {
   const session = await getAdminSession();
@@ -12,6 +12,7 @@ export async function GET(request: Request) {
   const feature = searchParams.get("feature") || "all";
   const q = (searchParams.get("q") || "").trim().toLowerCase();
 
+  await ensureDbLoaded();
   const db = getDb();
   const allLogs = db.ai_usage_logs || [];
 

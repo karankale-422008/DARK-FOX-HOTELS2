@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, getHydratedOwnerSession, mutateDb, appendAuditLog } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, mutateDb, persistDbToSupabase, appendAuditLog } from "@/lib/repository";
 import { generateId } from "@/lib/utils";
 
 const createItemSchema = z.object({
@@ -101,6 +101,7 @@ export async function POST(request: Request) {
       return item;
     });
 
+    await persistDbToSupabase();
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to create item";

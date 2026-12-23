@@ -3,7 +3,9 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 import {
   getDb,
+  ensureDbLoaded,
   mutateDb,
+  persistDbToSupabase,
   getPlatformAiConfig,
   getEffectiveAiCredentials,
   appendAuditLog,
@@ -28,6 +30,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await ensureDbLoaded();
   const db = getDb();
   const cfg = getPlatformAiConfig(db);
   const effective = getEffectiveAiCredentials(db);
@@ -68,6 +71,7 @@ export async function PATCH(request: Request) {
       );
     }
 
+    await ensureDbLoaded();
     mutateDb((db) => {
       const cfg = getPlatformAiConfig(db);
       const now = new Date().toISOString();
@@ -98,6 +102,7 @@ export async function PATCH(request: Request) {
       });
     });
 
+    await persistDbToSupabase();
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json(

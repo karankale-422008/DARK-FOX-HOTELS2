@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
-import { getDb } from "@/lib/repository";
+import { getDb, ensureDbLoaded } from "@/lib/repository";
 
 export async function GET(request: Request) {
   const session = await getAdminSession();
@@ -15,6 +15,7 @@ export async function GET(request: Request) {
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
   const pageSize = Math.min(50, Math.max(1, Number(searchParams.get("pageSize") || "10")));
 
+  await ensureDbLoaded();
   const db = getDb();
 
   let rows = db.restaurants.map((r) => {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
-import { getDb, mutateDb, appendAuditLog } from "@/lib/repository";
+import { getDb, ensureDbLoaded, mutateDb, persistDbToSupabase, appendAuditLog } from "@/lib/repository";
 
 const adminPatchSchema = z.object({
   status: z.enum(["active", "suspended"]).optional(),
@@ -18,6 +18,7 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await ensureDbLoaded();
   const { id } = await context.params;
   const db = getDb();
   const restaurant = db.restaurants.find((r) => r.id === id);
@@ -66,6 +67,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await ensureDbLoaded();
   const { id } = await context.params;
   try {
     const body = await request.json();
@@ -74,6 +76,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid update" }, { status: 400 });
     }
 
+    await ensureDbLoaded();
     const updated = mutateDb((db) => {
       const r = db.restaurants.find((x) => x.id === id);
       if (!r) throw new Error("Restaurant not found");
@@ -120,6 +123,7 @@ export async function PATCH(
       return r;
     });
 
+    await persistDbToSupabase();
     revalidatePath(`/m/${updated.slug}`);
     return NextResponse.json({ restaurant: updated });
   } catch (err) {

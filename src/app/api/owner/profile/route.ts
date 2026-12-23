@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, getHydratedOwnerSession, mutateDb } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, mutateDb, persistDbToSupabase } from "@/lib/repository";
 
 const profilePatchSchema = z.object({
   restaurant: z
@@ -82,6 +82,7 @@ export async function PATCH(request: Request) {
       return { restaurant: r, settings: s };
     });
 
+    await persistDbToSupabase();
     return NextResponse.json(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to update";

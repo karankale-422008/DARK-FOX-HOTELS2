@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, getHydratedOwnerSession, mutateDb } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, mutateDb, persistDbToSupabase } from "@/lib/repository";
 import { generateId } from "@/lib/utils";
 
 const categorySchema = z.object({
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
       return cat;
     });
 
+    await persistDbToSupabase();
     return NextResponse.json({ category }, { status: 201 });
   } catch {
     return NextResponse.json(
