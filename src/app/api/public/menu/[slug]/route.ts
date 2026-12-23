@@ -13,7 +13,7 @@ export async function GET(
   }
 
   const { slug } = await context.params;
-  const result = getPublishedMenuBySlug(slug);
+  const result = await getPublishedMenuBySlug(slug);
   if (result.status !== "ok") {
     return NextResponse.json({ status: result.status }, { status: 404 });
   }

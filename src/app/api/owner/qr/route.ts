@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { getDb, getHydratedOwnerSession } from "@/lib/repository";
+import { isSupabaseServerConfigured } from "@/lib/supabase/server";
 import { getBaseUrl } from "@/lib/utils";
 
 function resolveRequestOrigin(request: Request): string {
@@ -60,5 +61,7 @@ export async function GET(request: Request) {
     scanCount: qrRecord?.scan_count || 0,
     pngDataUrl,
     svgString,
+    needsDatabaseForMultiDevice:
+      process.env.VERCEL === "1" && !isSupabaseServerConfigured(),
   });
 }

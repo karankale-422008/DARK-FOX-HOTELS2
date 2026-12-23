@@ -11,7 +11,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const result = getPublishedMenuBySlug(slug);
+  const result = await getPublishedMenuBySlug(slug);
   if (result.status !== "ok" || !result.snapshot) {
     return { title: `${slug} — Digital Menu` };
   }
@@ -30,7 +30,7 @@ export default async function PublicMenuPage({
 }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const result = getPublishedMenuBySlug(slug);
+  const result = await getPublishedMenuBySlug(slug);
   const source = sp.src === "qr" ? "qr" : "direct";
 
   return (

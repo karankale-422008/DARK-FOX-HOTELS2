@@ -15,6 +15,7 @@ interface QrData {
   scanCount: number;
   pngDataUrl: string;
   svgString: string;
+  needsDatabaseForMultiDevice?: boolean;
 }
 
 export default function QrCodePage() {
@@ -59,6 +60,12 @@ export default function QrCodePage() {
           Your QR code points permanently to your menu URL. Updating prices, items, or themes never changes this QR code.
         </p>
       </div>
+
+      {qr.needsDatabaseForMultiDevice && (
+        <div className="no-print rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <strong>Multi-Device QR Notice:</strong> This Vercel deployment is currently running in Demo Mode without Supabase connected. Newly registered restaurants work on this browser, while scanning from a separate phone requires adding your Supabase credentials (<code className="font-mono bg-amber-100 px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code>, <code className="font-mono bg-amber-100 px-1 rounded">SUPABASE_SERVICE_ROLE_KEY</code>) in Vercel Environment Variables.
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2 items-start">
         <Card className="no-print">

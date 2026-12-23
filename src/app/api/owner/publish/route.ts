@@ -9,7 +9,7 @@ export async function POST() {
   }
 
   try {
-    const result = publishRestaurantMenu(
+    const result = await publishRestaurantMenu(
       session.restaurantId,
       session.userId,
       session.email

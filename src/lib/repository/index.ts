@@ -14,13 +14,8 @@ import {
   PlatformAiConfig,
 } from "@/lib/types";
 import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
-import {
-  hashPassword,
-  getOwnerSession,
-  getRegisteredAccountsFromCookie,
-  OwnerSessionPayload,
-  RegisteredAccountEntry,
-} from "@/lib/auth";
+import { hashPassword, getOwnerSession, getRegisteredAccountsFromCookie, OwnerSessionPayload, RegisteredAccountEntry } from "@/lib/auth";
+import { createSupabaseServiceClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
 
 const DATA_DIR =
   process.env.VERCEL === "1"
@@ -292,8 +287,12 @@ export function buildDraftSnapshot(db: DatabaseState, restaurantId: string): Men
   };
 }
 
-export function publishRestaurantMenu(restaurantId: string, actorUserId: string, actorEmail: string) {
-  return mutateDb((db) => {
+export async function publishRestaurantMenu(
+  restaurantId: string,
+  actorUserId: string,
+  actorEmail: string
+) {
+  const result = mutateDb((db) => {
     const r = db.restaurants.find((x) => x.id === restaurantId);
     if (!r) throw new Error("Restaurant not found");
     const snapshot = buildDraftSnapshot(db, restaurantId);
@@ -328,15 +327,95 @@ export function publishRestaurantMenu(restaurantId: string, actorUserId: string,
       details: { version: nextVersionNumber },
     });
 
-    return { version: nextVersionNumber, published_at: now, snapshot };
+    return { version: nextVersionNumber, published_at: now, snapshot, restaurant: { ...r } };
   });
+
+  // Persist published snapshot to Supabase when configured so any phone scanning the QR code sees it
+  if (isSupabaseServerConfigured()) {
+    try {
+      const sb = createSupabaseServiceClient();
+      if (sb) {
+        await sb.from("restaurants").upsert(
+          {
+            id: result.restaurant.id,
+            owner_id: result.restaurant.owner_id,
+            name: result.restaurant.name,
+            slug: result.restaurant.slug,
+            description: result.restaurant.description,
+            logo_url: result.restaurant.logo_url,
+            phone: result.restaurant.phone,
+            email: result.restaurant.email,
+            address: result.restaurant.address,
+            city: result.restaurant.city,
+            state: result.restaurant.state,
+            google_maps_url: result.restaurant.google_maps_url,
+            opening_hours: result.restaurant.opening_hours,
+            instagram_url: result.restaurant.instagram_url,
+            website_url: result.restaurant.website_url,
+            status: result.restaurant.status,
+            is_published: true,
+            has_unpublished_changes: false,
+            published_at: result.published_at,
+          },
+          { onConflict: "slug" }
+        );
+        await sb.from("menu_versions").insert({
+          restaurant_id: result.restaurant.id,
+          version_number: result.version,
+          snapshot: result.snapshot,
+          published_by: actorUserId,
+        });
+      }
+    } catch {
+      // Non-fatal fallback to local/demo store
+    }
+  }
+
+  return {
+    version: result.version,
+    published_at: result.published_at,
+    snapshot: result.snapshot,
+  };
 }
 
-export function getPublishedMenuBySlug(slug: string): {
+export async function getPublishedMenuBySlug(slug: string): Promise<{
   status: "ok" | "not_found" | "suspended" | "unpublished";
   snapshot?: MenuSnapshot;
   restaurantId?: string;
-} {
+}> {
+  if (isSupabaseServerConfigured()) {
+    try {
+      const sb = createSupabaseServiceClient();
+      if (sb) {
+        const { data: rest } = await sb
+          .from("restaurants")
+          .select("id, status, is_published")
+          .eq("slug", slug)
+          .maybeSingle();
+        if (rest) {
+          if (rest.status === "suspended") return { status: "suspended" };
+          if (!rest.is_published) return { status: "unpublished" };
+          const { data: ver } = await sb
+            .from("menu_versions")
+            .select("snapshot")
+            .eq("restaurant_id", rest.id)
+            .order("version_number", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (ver?.snapshot) {
+            return {
+              status: "ok",
+              snapshot: ver.snapshot as MenuSnapshot,
+              restaurantId: rest.id,
+            };
+          }
+        }
+      }
+    } catch {
+      // Fallback to local/seed store
+    }
+  }
+
   const db = getDb();
   const r = db.restaurants.find((x) => x.slug === slug);
   if (!r) return { status: "not_found" };

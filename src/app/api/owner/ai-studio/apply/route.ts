@@ -190,7 +190,7 @@ export async function POST(request: Request) {
     let published = false;
     let snapshot = null;
     if (parsed.data.publishNow) {
-      const pub = publishRestaurantMenu(
+      const pub = await publishRestaurantMenu(
         session.restaurantId,
         session.userId,
         session.email
