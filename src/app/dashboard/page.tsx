@@ -70,7 +70,31 @@ export default function DashboardOverviewPage() {
   useEffect(() => {
     fetch("/api/owner/overview")
       .then((r) => r.json())
-      .then((d) => {
+      .then((d: OverviewData) => {
+        try {
+          const cached = localStorage.getItem(
+            `darkfox_published_${d.restaurant.slug}`
+          );
+          if (cached && (!d.restaurant.is_published || d.metrics.itemCount === 0)) {
+            const snap = JSON.parse(cached) as {
+              items?: unknown[];
+              categories?: unknown[];
+            };
+            d = {
+              ...d,
+              restaurant: {
+                ...d.restaurant,
+                is_published: true,
+                has_unpublished_changes: false,
+              },
+              metrics: {
+                ...d.metrics,
+                itemCount: snap.items?.length ?? d.metrics.itemCount,
+                categoryCount: snap.categories?.length ?? d.metrics.categoryCount,
+              },
+            };
+          }
+        } catch {}
         setData(d);
         setLoading(false);
       })

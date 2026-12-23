@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -58,6 +58,19 @@ export function OwnerShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishedToast, setPublishedToast] = useState(false);
+  const [clientPublished, setClientPublished] = useState(isPublished);
+  const [clientDirty, setClientDirty] = useState(hasUnpublishedChanges);
+
+  useEffect(() => {
+    setClientPublished(isPublished);
+    setClientDirty(hasUnpublishedChanges);
+    try {
+      if (!isPublished && localStorage.getItem(`darkfox_published_${slug}`)) {
+        setClientPublished(true);
+        setClientDirty(false);
+      }
+    } catch {}
+  }, [isPublished, hasUnpublishedChanges, slug]);
 
   async function handlePublish() {
     // Allow active page (e.g. AI Menu Studio) to intercept Publish and apply pending extracted data first
@@ -81,6 +94,8 @@ export function OwnerShell({
           } catch {}
         }
         setPublishedToast(true);
+        setClientPublished(true);
+        setClientDirty(false);
         setTimeout(() => setPublishedToast(false), 3000);
         router.refresh();
       }
@@ -133,8 +148,8 @@ export function OwnerShell({
             <Badge variant={planCode === "pro" ? "pro" : "outline"}>
               {planCode === "pro" ? "PRO PLAN" : "FREE PLAN"}
             </Badge>
-            <Badge variant={isPublished ? "success" : "warning"}>
-              {isPublished ? "Live" : "Draft"}
+            <Badge variant={clientPublished ? "success" : "warning"}>
+              {clientPublished ? "Live" : "Draft"}
             </Badge>
           </div>
         </div>
@@ -244,14 +259,14 @@ export function OwnerShell({
               onClick={handlePublish}
               disabled={publishing}
               className={cn(
-                hasUnpublishedChanges && "bg-amber-600 hover:bg-amber-700"
+                clientDirty && "bg-amber-600 hover:bg-amber-700"
               )}
             >
               <Rocket className="w-3.5 h-3.5" />
               <span>
                 {publishing
                   ? "Publishing..."
-                  : hasUnpublishedChanges
+                  : clientDirty
                   ? "Publish Changes"
                   : "Publish Menu"}
               </span>
