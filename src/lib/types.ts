@@ -163,6 +163,7 @@ export interface ExtractedMenuItemDraft {
   description: string;
   price_inr: number;
   category_name: string;
+  image_url?: string;
   is_veg: boolean;
 }
 

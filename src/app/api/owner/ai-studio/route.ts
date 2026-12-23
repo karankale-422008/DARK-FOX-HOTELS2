@@ -9,6 +9,10 @@ import {
 } from "@/lib/repository";
 import { ExtractedMenuItemDraft, ThemeType } from "@/lib/types";
 import { generateId } from "@/lib/utils";
+import {
+  findOrGenerateFoodImage,
+  ensureStandardPriceINR,
+} from "@/lib/food-images";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -67,7 +71,10 @@ Return ONLY a raw JSON object (no markdown fences, no commentary) with these exa
   "rationale": 1 sentence explaining how the theme and colours were extracted from the menu image
 }
 3. "items": array of EVERY food and beverage item visible on the uploaded menu card(s):
-  { "name": string, "description": string, "price_inr": number, "category_name": string, "is_veg": boolean }`;
+  { "name": string, "description": string, "price_inr": number, "category_name": string, "is_veg": boolean }
+IMPORTANT RULES FOR ITEMS:
+- Always write an appetizing 1-sentence "description" for every dish/drink even if the menu card only lists the name.
+- NEVER set "price_inr" to 0. If a cold drink or bottled item (like Fanta, Coca-Cola, Pepsi, Sprite, Thums Up, Limca, Maaza, Water, Soda) says "MRP" or has no price printed, use its standard Indian MRP in INR (e.g. 40 for Fanta/Coke/Sprite/Pepsi, 20 for bottled water, 60 for 600ml bottle).`;
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
   const cleaned = text.replace(/```json\s*/gi, "").replace(/```/g, "").trim();
@@ -119,14 +126,25 @@ function normalizeStudioResult(
       (x): x is Record<string, unknown> =>
         Boolean(x && typeof x === "object" && (x as Record<string, unknown>).name)
     )
-    .map((x, idx) => ({
-      temp_id: `ai-${Date.now()}-${idx}`,
-      name: String(x.name),
-      description: String(x.description || ""),
-      price_inr: Math.max(0, Number(x.price_inr || 0)),
-      category_name: String(x.category_name || "Specials"),
-      is_veg: typeof x.is_veg === "boolean" ? x.is_veg : true,
-    }));
+    .map((x, idx) => {
+      const itemName = String(x.name);
+      const catName = String(x.category_name || "Specials");
+      const price = ensureStandardPriceINR(
+        itemName,
+        catName,
+        Number(x.price_inr || 0)
+      );
+      return {
+        temp_id: `ai-${Date.now()}-${idx}`,
+        name: itemName,
+        description:
+          String(x.description || "").trim() ||
+          `Freshly prepared ${itemName} served in our signature style.`,
+        price_inr: price,
+        category_name: catName,
+        is_veg: typeof x.is_veg === "boolean" ? x.is_veg : true,
+      };
+    });
 
   if (items.length === 0) return null;
 
@@ -427,6 +445,21 @@ export async function POST(request: Request) {
       activeProvider = "demo";
       result = buildDemoStudioResult(styleNote, restaurantName);
     }
+
+    // Enrich every extracted item with a high-quality food/beverage image
+    result.items = await Promise.all(
+      result.items.map(async (item) => ({
+        ...item,
+        price_inr: ensureStandardPriceINR(
+          item.name,
+          item.category_name,
+          item.price_inr
+        ),
+        image_url:
+          item.image_url ||
+          (await findOrGenerateFoodImage(item.name, item.category_name)),
+      }))
+    );
 
     mutateDb((state) => {
       const now = new Date().toISOString();

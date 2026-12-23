@@ -536,8 +536,19 @@ export default function UnifiedAiMenuStudioPage() {
               {items.map((item, idx) => (
                 <div
                   key={item.temp_id}
-                  className="rounded-xl border border-zinc-200 p-3 grid gap-2.5 sm:grid-cols-12 items-start bg-zinc-50/40"
+                  className="rounded-xl border border-zinc-200 p-3 grid gap-2.5 sm:grid-cols-12 items-center bg-zinc-50/40"
                 >
+                  <div className="sm:col-span-1 flex justify-center">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.name}
+                        className="w-12 h-12 rounded-lg object-cover border border-zinc-200 bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-zinc-100 border border-zinc-200 shrink-0" />
+                    )}
+                  </div>
                   <div className="sm:col-span-3">
                     <label className="block text-[11px] text-zinc-500 mb-1">
                       Dish Name
@@ -562,7 +573,7 @@ export default function UnifiedAiMenuStudioPage() {
                       className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
                     />
                   </div>
-                  <div className="sm:col-span-4">
+                  <div className="sm:col-span-3">
                     <label className="block text-[11px] text-zinc-500 mb-1">
                       Description
                     </label>
@@ -588,7 +599,7 @@ export default function UnifiedAiMenuStudioPage() {
                       className="w-full h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
                     />
                   </div>
-                  <div className="sm:col-span-1 flex items-center justify-end gap-1.5 pt-5">
+                  <div className="sm:col-span-1 flex items-center justify-end gap-1.5 pt-4">
                     <button
                       type="button"
                       onClick={() => updateItem(idx, { is_veg: !item.is_veg })}

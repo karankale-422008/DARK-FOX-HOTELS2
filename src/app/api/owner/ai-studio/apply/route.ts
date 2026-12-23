@@ -39,6 +39,7 @@ const applyStudioSchema = z.object({
         description: z.string().trim().max(400).optional().default(""),
         price_inr: z.coerce.number().min(0).max(100000),
         category_name: z.string().trim().min(1).max(80),
+        image_url: z.string().trim().optional().default(""),
         is_veg: z.boolean().optional().default(true),
       })
     )
@@ -160,7 +161,7 @@ export async function POST(request: Request) {
           name: draft.name,
           description: draft.description,
           price_inr: draft.price_inr,
-          image_url: "",
+          image_url: draft.image_url || "",
           is_veg: draft.is_veg,
           is_available: true,
           display_order: maxItemOrder,
