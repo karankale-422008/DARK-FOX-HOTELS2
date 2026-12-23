@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   UploadCloud,
@@ -159,7 +159,7 @@ export default function UnifiedAiMenuStudioPage() {
     setItems((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  async function applyAll(publishNow: boolean) {
+  const applyAll = useCallback(async (publishNow: boolean) => {
     if (!design || items.length === 0) return;
     setApplying(true);
     setError("");
@@ -210,7 +210,18 @@ export default function UnifiedAiMenuStudioPage() {
     } finally {
       setApplying(false);
     }
-  }
+  }, [design, items, replaceExisting, restaurantInfo, router]);
+
+  useEffect(() => {
+    function onBeforePublish(e: Event) {
+      if (design && items.length > 0) {
+        e.preventDefault();
+        applyAll(true);
+      }
+    }
+    window.addEventListener("darkfox:before-publish", onBeforePublish);
+    return () => window.removeEventListener("darkfox:before-publish", onBeforePublish);
+  }, [design, items.length, applyAll]);
 
   return (
     <div className="space-y-6 max-w-6xl">

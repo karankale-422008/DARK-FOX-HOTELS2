@@ -67,6 +67,13 @@ export function OwnerShell({
   const [publishedToast, setPublishedToast] = useState(false);
 
   async function handlePublish() {
+    // Allow active page (e.g. AI Menu Studio) to intercept Publish and apply pending extracted data first
+    const event = new CustomEvent("darkfox:before-publish", { cancelable: true });
+    const notCancelled = window.dispatchEvent(event);
+    if (!notCancelled) {
+      return;
+    }
+
     setPublishing(true);
     try {
       const res = await fetch("/api/owner/publish", { method: "POST" });
