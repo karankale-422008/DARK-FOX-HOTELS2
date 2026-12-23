@@ -10,7 +10,7 @@ import {
 import { ExtractedMenuItemDraft, ThemeType } from "@/lib/types";
 import { generateId } from "@/lib/utils";
 import {
-  findOrGenerateFoodImage,
+  enrichMenuItemsWithUniqueImages,
   ensureStandardPriceINR,
 } from "@/lib/food-images";
 
@@ -446,20 +446,16 @@ export async function POST(request: Request) {
       result = buildDemoStudioResult(styleNote, restaurantName);
     }
 
-    // Enrich every extracted item with a high-quality food/beverage image
-    result.items = await Promise.all(
-      result.items.map(async (item) => ({
-        ...item,
-        price_inr: ensureStandardPriceINR(
-          item.name,
-          item.category_name,
-          item.price_inr
-        ),
-        image_url:
-          item.image_url ||
-          (await findOrGenerateFoodImage(item.name, item.category_name)),
-      }))
-    );
+    // Enrich every extracted item with a UNIQUE, dish-specific food/beverage image
+    const pricedItems = result.items.map((item) => ({
+      ...item,
+      price_inr: ensureStandardPriceINR(
+        item.name,
+        item.category_name,
+        item.price_inr
+      ),
+    }));
+    result.items = await enrichMenuItemsWithUniqueImages(pricedItems);
 
     mutateDb((state) => {
       const now = new Date().toISOString();
