@@ -11,7 +11,7 @@ import { generateId } from "@/lib/utils";
 
 const applyStudioSchema = z.object({
   publishNow: z.boolean().optional().default(true),
-  replaceExistingItems: z.boolean().optional().default(true),
+  replaceExistingItems: z.boolean().optional().default(false),
   restaurant_info: z
     .object({
       name: z.string().trim().max(100).optional(),
@@ -153,21 +153,35 @@ export async function POST(request: Request) {
           db.menu_categories.push(cat);
         }
 
-        maxItemOrder += 1;
-        db.menu_items.push({
-          id: generateId(),
-          restaurant_id: session.restaurantId,
-          category_id: cat.id,
-          name: draft.name,
-          description: draft.description,
-          price_inr: draft.price_inr,
-          image_url: draft.image_url || "",
-          is_veg: draft.is_veg,
-          is_available: true,
-          display_order: maxItemOrder,
-          created_at: now,
-          updated_at: now,
-        });
+        const existingItem = db.menu_items.find(
+          (i) =>
+            i.restaurant_id === session.restaurantId &&
+            i.category_id === cat!.id &&
+            i.name.toLowerCase() === draft.name.toLowerCase()
+        );
+        if (existingItem) {
+          existingItem.description = draft.description || existingItem.description;
+          existingItem.price_inr = draft.price_inr;
+          if (draft.image_url) existingItem.image_url = draft.image_url;
+          existingItem.is_veg = draft.is_veg;
+          existingItem.updated_at = now;
+        } else {
+          maxItemOrder += 1;
+          db.menu_items.push({
+            id: generateId(),
+            restaurant_id: session.restaurantId,
+            category_id: cat.id,
+            name: draft.name,
+            description: draft.description,
+            price_inr: draft.price_inr,
+            image_url: draft.image_url || "",
+            is_veg: draft.is_veg,
+            is_available: true,
+            display_order: maxItemOrder,
+            created_at: now,
+            updated_at: now,
+          });
+        }
       }
 
       appendAuditLog(db, {

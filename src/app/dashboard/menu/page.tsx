@@ -100,7 +100,7 @@ export default function MenuManagementPage() {
   const [extractedItems, setExtractedItems] = useState<ExtractedMenuItemDraft[]>([]);
   const [appliedMsg, setAppliedMsg] = useState("");
   const [publishedSlug, setPublishedSlug] = useState("");
-  const [replaceExisting, setReplaceExisting] = useState(true);
+  const [replaceExisting, setReplaceExisting] = useState(false);
 
   const loadMenu = useCallback(async () => {
     setLoading(true);
