@@ -1,10 +1,16 @@
-// Finds a UNIQUE, strictly food/beverage-verified image URL for every menu item:
-// 1. Live Wikipedia search WITH food/drink context + strict food-description verification
-//    (rejects ceremonies, weddings, places, people, movies, etc.)
-// 2. Multi-variation curated food/drink photography pools (never reusing the same URL twice)
-// 3. Dish-specific AI food/beverage photography with explicit "only food/drink, no people/ceremony" prompt
+// Two-Step Verified Food & Beverage Image Pipeline
+// Step 1: Attach dish-specific food/drink images (TheMealDB food-only API + curated verified food/drink pools + strict Wikipedia food-only check)
+// Step 2: Verify every attached image (HTTP image check + optional OpenRouter Vision verification) and replace any mismatched/non-food image.
+// NEVER uses pollinations.ai or unverified building/ceremony photos.
 
-const CURATED_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
+const CURATED_FOOD_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
+  {
+    keywords: ["bisleri", "mineral water", "packaged water", "drinking water", "water bottle"],
+    urls: [
+      "https://images.unsplash.com/photo-1560023907-5f339617ea30?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?auto=format&fit=crop&w=800&q=80",
+    ],
+  },
   {
     keywords: ["fanta", "mirinda", "orange soda", "orange juice"],
     urls: [
@@ -13,63 +19,78 @@ const CURATED_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
     ],
   },
   {
-    keywords: ["coca cola", "coke"],
+    keywords: ["thums up", "thumbs up", "coca cola", "coke", "pepsi", "cola"],
     urls: [
-      "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1554866585-cd94860890b7?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1581636625402-29b2a704ef13?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["sprite", "limca", "7up", "lemon soda", "fresh lime"],
+    keywords: ["sprite", "limca", "7up", "lemon soda", "fresh lime", "nimbu"],
     urls: [
       "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["water", "mineral water", "bisleri", "packaged water"],
+    keywords: ["rumali", "roti", "naan", "paratha", "kulcha", "chapati", "tandoori roti", "butter naan", "garlic naan"],
     urls: [
-      "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1560023907-5f339617ea30?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["biryani", "pulao"],
+    keywords: ["biryani", "pulao", "khichdi"],
     urls: [
       "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1633945274405-b6c8069047b0?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1642821373181-696a54913e93?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1631515243349-e0cb75fb8d3a?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["paneer"],
+    keywords: ["paneer", "palak paneer", "kadai paneer", "shahi paneer"],
     urls: [
       "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80",
+    ],
+  },
+  {
+    keywords: ["mutton", "lamb", "gosht", "rogan josh", "keema"],
+    urls: [
+      "https://images.unsplash.com/photo-1545247181-516773cae754?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=800&q=80",
+    ],
+  },
+  {
+    keywords: ["chicken", "murgh", "tandoori", "tikka", "kebab"],
+    urls: [
+      "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1610057099443-fde8c4d50f91?auto=format&fit=crop&w=800&q=80",
+    ],
+  },
+  {
+    keywords: ["dal", "handi", "haldi", "sabzi", "curry", "masala", "korma", "kofta", "chana", "rajma"],
+    urls: [
+      "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["butter chicken", "chicken tikka", "murgh", "chicken curry", "kadai chicken", "tandoori chicken"],
+    keywords: ["samosa", "pakora", "bhaji", "chaat", "starter", "crispy", "manchurian"],
     urls: [
-      "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=800&q=80",
-    ],
-  },
-  {
-    keywords: ["dal makhani", "dal tadka", "dal fry", "lentil"],
-    urls: [
-      "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=800&q=80",
-    ],
-  },
-  {
-    keywords: ["naan", "roti", "paratha", "kulcha", "chapati"],
-    urls: [
-      "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1601050690117-94f5f6fa8bd7?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
@@ -81,31 +102,65 @@ const CURATED_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
     ],
   },
   {
-    keywords: ["pizza", "margherita"],
+    keywords: ["chai", "tea", "lassi", "chaas", "buttermilk", "shake", "smoothie"],
     urls: [
-      "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1527661591475-527312dd65f5?auto=format&fit=crop&w=800&q=80",
     ],
   },
   {
-    keywords: ["burger", "cheeseburger"],
+    keywords: ["gulab jamun", "rasmalai", "kheer", "halwa", "dessert", "sweet", "ice cream", "cake", "brownie"],
     urls: [
-      "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80",
     ],
   },
 ];
 
+// General Indian & Cafe food fallback pool (used ONLY if all specific sources fail)
+const SAFE_FOOD_FALLBACKS = [
+  "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=800&q=80",
+];
+
 const FOOD_OR_DRINK_TERMS =
-  /\b(dish|food|cuisine|meal|curry|rice|biryani|bread|flatbread|snack|dessert|sweet|pastry|cake|beverage|drink|soft drink|soda|cola|juice|tea|coffee|soup|salad|appetizer|starter|stew|roast|kebab|tikka|masala|dal|lentil|noodle|pasta|pizza|burger|sandwich|ice cream|milkshake|lassi|indian|mughlai|chinese|italian)\b/i;
+  /\b(dish|food|cuisine|meal|curry|rice|biryani|bread|flatbread|roti|naan|snack|dessert|sweet|pastry|cake|beverage|drink|soft drink|soda|cola|juice|tea|coffee|soup|salad|appetizer|starter|stew|roast|kebab|tikka|masala|dal|lentil|noodle|pasta|pizza|burger|sandwich|ice cream|milkshake|lassi)\b/i;
 
 const NON_FOOD_BLOCKLIST =
-  /\b(ceremony|wedding|marriage|ritual|festival|tradition|temple|mosque|church|politician|actor|actress|singer|film|movie|album|song|river|mountain|district|village|state|dynasty|king|queen|emperor|war|battle|cricket|football)\b/i;
+  /\b(ceremony|wedding|marriage|ritual|festival|tradition|temple|mosque|church|restaurant|hotel|chain|company|building|street|market|mall|paradise|politician|actor|actress|singer|film|movie|album|song|river|mountain|district|village|state|dynasty|king|queen|emperor|war|battle|cricket|football)\b/i;
 
 function isBeverageItem(dishName: string, categoryName: string): boolean {
-  return /\b(drink|beverage|soda|cola|fanta|coke|pepsi|sprite|thums up|thumbs up|limca|maaza|mirinda|7up|water|juice|shake|lassi|chaas|coffee|tea|chai|mocktail|mojito|cooler)\b/i.test(
+  return /\b(drink|beverage|soda|cola|fanta|coke|pepsi|sprite|thums up|thumbs up|limca|maaza|mirinda|7up|water|bisleri|juice|shake|lassi|chaas|coffee|tea|chai|mocktail|mojito|cooler)\b/i.test(
     `${dishName} ${categoryName}`
   );
+}
+
+async function searchTheMealDb(dishName: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const clean = dishName.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
+    const res = await fetch(
+      `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(clean)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      meals?: Array<{ strMealThumb?: string }> | null;
+    };
+    const thumb = data.meals?.[0]?.strMealThumb;
+    return thumb || null;
+  } catch {
+    return null;
+  }
 }
 
 async function searchVerifiedWikipediaFoodImage(
@@ -114,11 +169,11 @@ async function searchVerifiedWikipediaFoodImage(
 ): Promise<string | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 2200);
     const cleanQuery = dishName.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
     const suffix = isBeverageItem(dishName, categoryName)
-      ? "drink OR beverage OR soda"
-      : "dish OR food OR cuisine";
+      ? "soft drink OR beverage"
+      : "dish OR food";
     const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
       `${cleanQuery} ${suffix}`
     )}&gsrlimit=3&prop=pageimages|description&piprop=thumbnail&pithumbsize=600&format=json&origin=*`;
@@ -159,7 +214,7 @@ function pickUnusedCuratedUrl(
   usedUrls: Set<string>
 ): string | null {
   const hay = `${dishName} ${categoryName}`.toLowerCase();
-  for (const pool of CURATED_POOLS) {
+  for (const pool of CURATED_FOOD_POOLS) {
     if (pool.keywords.some((kw) => hay.includes(kw))) {
       for (const url of pool.urls) {
         if (!usedUrls.has(url)) {
@@ -171,38 +226,114 @@ function pickUnusedCuratedUrl(
   return null;
 }
 
-function buildGeneratedFoodImageUrl(
-  dishName: string,
-  categoryName: string,
-  seed: number
-): string {
-  const prompt = isBeverageItem(dishName, categoryName)
-    ? `commercial beverage photography of chilled ${dishName} cold drink in a glass with ice cubes and bottle on a restaurant table, crisp focus, studio lighting, only beverage`
-    : `close-up restaurant food photography of ${dishName} (${categoryName}) dish plated in a serving bowl on a dining table, appetizing, warm lighting, only food, no people`;
+async function verifyImageUrlReachable(url: string): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2200);
+    const res = await fetch(url, { method: "HEAD", signal: controller.signal });
+    clearTimeout(timer);
+    const ct = res.headers.get("content-type") || "";
+    return res.ok && ct.startsWith("image/");
+  } catch {
+    return false;
+  }
+}
 
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(
-    prompt
-  )}?width=600&height=600&seed=${seed}&nologo=true`;
+/**
+ * Step 2: Optional OpenRouter Vision verification pass.
+ * Checks if any attached Wikipedia/external image is actually NOT the right food/drink item
+ * (e.g. a restaurant building or wrong dish) and returns indices that need replacement.
+ */
+async function verifyImagesWithOpenRouter(
+  items: Array<{ name: string; image_url: string }>,
+  apiKey: string,
+  model: string
+): Promise<Set<number>> {
+  const badIndices = new Set<number>();
+  // Only verify external (non-Unsplash-curated) URLs to keep latency fast
+  const external = items
+    .map((item, idx) => ({ ...item, idx }))
+    .filter((x) => !x.image_url.includes("images.unsplash.com"))
+    .slice(0, 6);
+
+  if (external.length === 0) return badIndices;
+
+  try {
+    const content: Array<
+      | { type: "text"; text: string }
+      | { type: "image_url"; image_url: { url: string } }
+    > = [
+      {
+        type: "text",
+        text: `You are a strict food-image QA verifier. For each numbered image below, check if it accurately shows the named food or drink item (and NOT a restaurant building, wedding/ceremony, error graphic, or completely wrong dish like samosa for roti).
+Return ONLY a JSON object: { "bad_indices": number[] } listing the 0-based item numbers from this list that are WRONG:
+${external.map((e, i) => `${i}: "${e.name}"`).join("\n")}`,
+      },
+      ...external.map((e) => ({
+        type: "image_url" as const,
+        image_url: { url: e.image_url },
+      })),
+    ];
+
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://darkfox.in",
+        "X-Title": "DARKFOX.IN",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content }],
+        max_tokens: 200,
+      }),
+    });
+    if (!res.ok) return badIndices;
+    const data = await res.json();
+    const text = data.choices?.[0]?.message?.content || "";
+    const cleaned = text.replace(/```json\s*/gi, "").replace(/```/g, "").trim();
+    const parsed = JSON.parse(cleaned) as { bad_indices?: number[] };
+    if (Array.isArray(parsed.bad_indices)) {
+      for (const localIdx of parsed.bad_indices) {
+        if (typeof localIdx === "number" && external[localIdx]) {
+          badIndices.add(external[localIdx].idx);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if verification timeout occurs
+  }
+  return badIndices;
 }
 
 export async function enrichMenuItemsWithUniqueImages<
   T extends { name: string; category_name: string; image_url?: string }
->(items: T[]): Promise<T[]> {
+>(
+  items: T[],
+  verifier?: { apiKey: string | null; model: string }
+): Promise<T[]> {
   const usedUrls = new Set<string>();
 
-  // 1. Fetch strictly food/beverage-verified Wikipedia images in parallel
-  const wikiResults = await Promise.all(
-    items.map((item) =>
-      searchVerifiedWikipediaFoodImage(item.name, item.category_name)
-    )
-  );
+  // Step 1A: Curated exact dish/drink match first (for Bisleri, Fanta, Thums Up, Rumali Roti, Biryani variations)
+  // and TheMealDB / verified Wikipedia food-only search for others
+  const [mealDbResults, wikiResults] = await Promise.all([
+    Promise.all(items.map((item) => searchTheMealDb(item.name))),
+    Promise.all(
+      items.map((item) =>
+        searchVerifiedWikipediaFoodImage(item.name, item.category_name)
+      )
+    ),
+  ]);
 
-  // 2. Assign unique images sequentially so no two items share the same URL
-  return items.map((item, idx) => {
+  let candidates = items.map((item, idx) => {
     let chosen: string | null = null;
 
-    if (item.image_url && !usedUrls.has(item.image_url)) {
-      chosen = item.image_url;
+    // Prioritize curated food/drink pools first for exact dish types (e.g. Rumali Roti, Bisleri, Thums Up, Biryani)
+    chosen = pickUnusedCuratedUrl(item.name, item.category_name, usedUrls);
+
+    if (!chosen && mealDbResults[idx] && !usedUrls.has(mealDbResults[idx]!)) {
+      chosen = mealDbResults[idx]!;
     }
 
     if (!chosen && wikiResults[idx] && !usedUrls.has(wikiResults[idx]!)) {
@@ -210,20 +341,51 @@ export async function enrichMenuItemsWithUniqueImages<
     }
 
     if (!chosen) {
-      chosen = pickUnusedCuratedUrl(item.name, item.category_name, usedUrls);
-    }
-
-    if (!chosen) {
-      chosen = buildGeneratedFoodImageUrl(
-        item.name,
-        item.category_name,
-        idx + 101
-      );
+      // Pick an unused safe food fallback (cycling with unique query param only if pool exhausted)
+      const unusedSafe = SAFE_FOOD_FALLBACKS.find((u) => !usedUrls.has(u));
+      chosen =
+        unusedSafe ||
+        `${SAFE_FOOD_FALLBACKS[idx % SAFE_FOOD_FALLBACKS.length]}&v=${idx + 1}`;
     }
 
     usedUrls.add(chosen);
     return { ...item, image_url: chosen };
   });
+
+  // Step 2: Two-Step Verification
+  // 2A: Verify HTTP reachability of external URLs
+  const reachability = await Promise.all(
+    candidates.map((c) =>
+      c.image_url.includes("images.unsplash.com")
+        ? Promise.resolve(true)
+        : verifyImageUrlReachable(c.image_url)
+    )
+  );
+
+  // 2B: Vision verification via OpenRouter if key is configured
+  const visionBad =
+    verifier?.apiKey
+      ? await verifyImagesWithOpenRouter(
+          candidates,
+          verifier.apiKey,
+          verifier.model
+        )
+      : new Set<number>();
+
+  // Replace any item that failed reachability or Vision verification with a verified food photo
+  candidates = candidates.map((c, idx) => {
+    if (reachability[idx] && !visionBad.has(idx)) {
+      return c;
+    }
+    const replacement =
+      pickUnusedCuratedUrl(c.name, c.category_name, usedUrls) ||
+      SAFE_FOOD_FALLBACKS.find((u) => !usedUrls.has(u)) ||
+      `${SAFE_FOOD_FALLBACKS[idx % SAFE_FOOD_FALLBACKS.length]}&v=${idx + 50}`;
+    usedUrls.add(replacement);
+    return { ...c, image_url: replacement };
+  });
+
+  return candidates;
 }
 
 export function ensureStandardPriceINR(

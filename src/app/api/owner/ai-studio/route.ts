@@ -455,7 +455,10 @@ export async function POST(request: Request) {
         item.price_inr
       ),
     }));
-    result.items = await enrichMenuItemsWithUniqueImages(pricedItems);
+    result.items = await enrichMenuItemsWithUniqueImages(pricedItems, {
+      apiKey: creds.apiKey,
+      model: creds.model,
+    });
 
     mutateDb((state) => {
       const now = new Date().toISOString();
