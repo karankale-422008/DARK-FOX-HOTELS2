@@ -6,9 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   UtensilsCrossed,
-  FolderKanban,
-  Sparkles,
-  Image as ImageIcon,
   Palette,
   Store,
   QrCode,
@@ -22,7 +19,6 @@ import {
   PanelLeftOpen,
   Rocket,
   CheckCircle2,
-  Wand2,
 } from "lucide-react";
 import { DarkfoxLogo } from "@/components/brand/DarkfoxLogo";
 import { Badge } from "@/components/ui/badge";
@@ -40,11 +36,8 @@ interface OwnerShellProps {
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/menu", label: "Menu Management", icon: UtensilsCrossed, exact: true },
-  { href: "/dashboard/menu/categories", label: "Menu Categories", icon: FolderKanban },
-  { href: "/dashboard/menu/upload", label: "AI Menu Studio", icon: Wand2 },
-  { href: "/dashboard/banners", label: "Banner Management", icon: ImageIcon },
-  { href: "/dashboard/appearance", label: "Appearance & Themes", icon: Palette },
+  { href: "/dashboard/menu", label: "Menu Management", icon: UtensilsCrossed },
+  { href: "/dashboard/appearance", label: "Appearance & Banners", icon: Palette },
   { href: "/dashboard/profile", label: "Restaurant Profile", icon: Store },
   { href: "/dashboard/qr-code", label: "QR Code", icon: QrCode },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },

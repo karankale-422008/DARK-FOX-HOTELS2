@@ -112,11 +112,11 @@ export default function DashboardOverviewPage() {
             <Badge variant="warning">Includes Sample Demo Analytics</Badge>
           )}
           <Link
-            href="/dashboard/menu/upload"
+            href="/dashboard/menu?tab=upload"
             className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-800 hover:bg-zinc-50"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-            AI Upload Menu
+            Upload Menu Photo
           </Link>
         </div>
       </div>
