@@ -3,7 +3,24 @@ import QRCode from "qrcode";
 import { getDb, getHydratedOwnerSession } from "@/lib/repository";
 import { getBaseUrl } from "@/lib/utils";
 
-export async function GET() {
+function resolveRequestOrigin(request: Request): string {
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") || "https";
+  if (host) {
+    const cleanHost = host.split(",")[0].trim();
+    const cleanProto = cleanHost.startsWith("localhost") || cleanHost.startsWith("127.0.0.1")
+      ? "http"
+      : proto.split(",")[0].trim();
+    return `${cleanProto}://${cleanHost}`;
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  return getBaseUrl();
+}
+
+export async function GET(request: Request) {
   const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -16,8 +33,8 @@ export async function GET() {
   }
 
   const qrRecord = db.qr_codes.find((q) => q.restaurant_id === restaurant.id);
-  const baseUrl = getBaseUrl();
-  // Permanent URL pointing strictly to the restaurant slug (with ?src=qr for attribution)
+  const baseUrl = resolveRequestOrigin(request);
+  // Permanent URL pointing directly to the restaurant's live menu page
   const targetUrl = `${baseUrl}/m/${restaurant.slug}?src=qr`;
   const displayUrl = `${baseUrl}/m/${restaurant.slug}`;
 
