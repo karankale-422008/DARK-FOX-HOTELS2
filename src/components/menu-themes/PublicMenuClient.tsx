@@ -6,7 +6,9 @@ import { CafeTheme } from "@/components/menu-themes/CafeTheme";
 import { IndianTheme } from "@/components/menu-themes/IndianTheme";
 
 interface PublicMenuClientProps {
-  snapshot: MenuSnapshot;
+  slug: string;
+  snapshot: MenuSnapshot | null;
+  fallbackStatus?: "not_found" | "suspended" | "unpublished";
   source: "qr" | "direct";
 }
 
@@ -29,20 +31,26 @@ function detectDeviceType(): "mobile" | "tablet" | "desktop" {
   return "desktop";
 }
 
-export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
-  const [activeSnapshot, setActiveSnapshot] = useState<MenuSnapshot>(snapshot);
+export function PublicMenuClient({
+  slug,
+  snapshot,
+  fallbackStatus = "not_found",
+  source,
+}: PublicMenuClientProps) {
+  const [activeSnapshot, setActiveSnapshot] = useState<MenuSnapshot | null>(
+    snapshot
+  );
+  const [hydrated, setHydrated] = useState(Boolean(snapshot));
   const [searchQuery, setSearchQuery] = useState("");
   const [vegOnly, setVegOnly] = useState(false);
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
-    snapshot.categories[0]?.id || "all"
+    snapshot?.categories[0]?.id || "all"
   );
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
 
   useEffect(() => {
     try {
-      const cached = localStorage.getItem(
-        `darkfox_published_${snapshot.restaurant.slug}`
-      );
+      const cached = localStorage.getItem(`darkfox_published_${slug}`);
       if (cached) {
         const parsed = JSON.parse(cached) as MenuSnapshot;
         if (parsed && parsed.restaurant && Array.isArray(parsed.items)) {
@@ -53,23 +61,25 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
         }
       }
     } catch {}
-  }, [snapshot.restaurant.slug]);
+    setHydrated(true);
+  }, [slug]);
 
   useEffect(() => {
+    if (!activeSnapshot) return;
     const sessionId = getOrCreateAnonSessionId();
     const deviceType = detectDeviceType();
     fetch("/api/public/analytics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        restaurantId: snapshot.restaurant.id,
+        restaurantId: activeSnapshot.restaurant.id,
         sessionId,
         source,
         deviceType,
         eventType: source === "qr" ? "qr_scan" : "page_view",
       }),
     }).catch(() => {});
-  }, [snapshot.restaurant.id, source]);
+  }, [activeSnapshot, source]);
 
   function handleSelectCategory(catId: string) {
     setActiveCategoryId(catId);
@@ -77,12 +87,13 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+    if (!activeSnapshot) return;
     const sessionId = getOrCreateAnonSessionId();
     fetch("/api/public/analytics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        restaurantId: snapshot.restaurant.id,
+        restaurantId: activeSnapshot.restaurant.id,
         sessionId,
         source,
         deviceType: detectDeviceType(),
@@ -94,12 +105,13 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
 
   function handleOpenItem(item: MenuItem) {
     setSelectedItem(item);
+    if (!activeSnapshot) return;
     const sessionId = getOrCreateAnonSessionId();
     fetch("/api/public/analytics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        restaurantId: snapshot.restaurant.id,
+        restaurantId: activeSnapshot.restaurant.id,
         sessionId,
         source,
         deviceType: detectDeviceType(),
@@ -110,6 +122,7 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
   }
 
   const visibleItems = useMemo(() => {
+    if (!activeSnapshot) return [];
     return activeSnapshot.items.filter((item) => {
       if (!activeSnapshot.settings.show_unavailable_items && !item.is_available) {
         return false;
@@ -124,7 +137,37 @@ export function PublicMenuClient({ snapshot, source }: PublicMenuClientProps) {
       }
       return true;
     });
-  }, [activeSnapshot.items, activeSnapshot.settings.show_unavailable_items, vegOnly, searchQuery]);
+  }, [activeSnapshot, vegOnly, searchQuery]);
+
+  if (!activeSnapshot) {
+    if (!hydrated) {
+      return (
+        <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-6 text-sm text-zinc-500">
+          Loading menu...
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-6 text-center">
+        <div className="max-w-md rounded-2xl border border-zinc-200 bg-white p-8 shadow-xs">
+          <h1 className="text-xl font-semibold text-zinc-900">
+            {fallbackStatus === "suspended"
+              ? "Menu Temporarily Unavailable"
+              : fallbackStatus === "unpublished"
+              ? "Menu Coming Soon"
+              : "Restaurant Menu Not Found"}
+          </h1>
+          <p className="mt-2 text-sm text-zinc-500">
+            {fallbackStatus === "suspended"
+              ? "This restaurant menu is currently paused. Please ask your server for assistance."
+              : fallbackStatus === "unpublished"
+              ? "This restaurant is still preparing its digital menu. Please check back shortly."
+              : "The menu link you scanned does not match an active restaurant."}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const themeProps = {
     snapshot: activeSnapshot,
