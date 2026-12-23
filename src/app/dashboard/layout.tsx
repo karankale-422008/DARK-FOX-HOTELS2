@@ -1,7 +1,11 @@
 import React from "react";
 import { redirect } from "next/navigation";
-import { getOwnerSession } from "@/lib/auth";
-import { getDb, getRestaurantPlanCode } from "@/lib/repository";
+import { getOwnerSession, getRegisteredAccountsFromCookie } from "@/lib/auth";
+import {
+  getDb,
+  getRestaurantPlanCode,
+  ensureOwnerRestaurantInDb,
+} from "@/lib/repository";
 import { OwnerShell } from "@/components/dashboard/OwnerShell";
 
 export default async function DashboardLayout({
@@ -14,12 +18,13 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  const db = getDb();
-  const restaurant = db.restaurants.find((r) => r.id === session.restaurantId);
+  const regAccounts = await getRegisteredAccountsFromCookie();
+  const restaurant = ensureOwnerRestaurantInDb(session, regAccounts);
   if (!restaurant) {
     redirect("/login");
   }
 
+  const db = getDb();
   const planCode = getRestaurantPlanCode(db, restaurant.id);
 
   return (

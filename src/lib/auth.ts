@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 
 export const OWNER_COOKIE_NAME = "darkfox_owner_session";
 export const ADMIN_COOKIE_NAME = "darkfox_admin_session";
+export const REGISTERED_ACCOUNTS_COOKIE = "darkfox_reg_accounts";
 
 export interface OwnerSessionPayload {
   type: "owner";
@@ -10,7 +11,21 @@ export interface OwnerSessionPayload {
   email: string;
   fullName: string;
   restaurantId: string;
+  restaurantName?: string;
+  restaurantSlug?: string;
   exp: number;
+}
+
+export interface RegisteredAccountEntry {
+  userId: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  passwordHash: string;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantSlug: string;
+  createdAt: string;
 }
 
 export interface AdminSessionPayload {
@@ -158,4 +173,33 @@ export async function clearOwnerSessionCookie() {
 export async function clearAdminSessionCookie() {
   const cookieStore = await cookies();
   cookieStore.delete(ADMIN_COOKIE_NAME);
+}
+
+export async function getRegisteredAccountsFromCookie(): Promise<RegisteredAccountEntry[]> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(REGISTERED_ACCOUNTS_COOKIE)?.value;
+  const parsed = verifyToken<{ accounts: RegisteredAccountEntry[]; exp: number }>(raw);
+  if (!parsed || !Array.isArray(parsed.accounts)) return [];
+  return parsed.accounts;
+}
+
+export async function appendRegisteredAccountCookie(entry: RegisteredAccountEntry) {
+  const existing = await getRegisteredAccountsFromCookie();
+  const filtered = existing.filter(
+    (a) => a.email.toLowerCase() !== entry.email.toLowerCase()
+  );
+  const next = [entry, ...filtered].slice(0, 5);
+  const token = signToken({
+    accounts: next,
+    exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+  });
+  const cookieStore = await cookies();
+  const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false;
+  cookieStore.set(REGISTERED_ACCOUNTS_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: isHttps,
+    maxAge: 30 * 24 * 60 * 60,
+  });
 }

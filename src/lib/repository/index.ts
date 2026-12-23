@@ -14,7 +14,13 @@ import {
   PlatformAiConfig,
 } from "@/lib/types";
 import { generateId, getTodayKey, slugify, getBaseUrl } from "@/lib/utils";
-import { hashPassword } from "@/lib/auth";
+import {
+  hashPassword,
+  getOwnerSession,
+  getRegisteredAccountsFromCookie,
+  OwnerSessionPayload,
+  RegisteredAccountEntry,
+} from "@/lib/auth";
 
 const DATA_DIR =
   process.env.VERCEL === "1"
@@ -473,4 +479,154 @@ export function getEffectiveAiCredentials(db: DatabaseState): {
 export function getRestaurantPlanCode(db: DatabaseState, restaurantId: string): PlanCode {
   const sub = db.subscriptions.find((s) => s.restaurant_id === restaurantId);
   return sub?.plan_code || "free";
+}
+
+export function hydrateRegisteredAccountIntoDb(entry: RegisteredAccountEntry): Restaurant {
+  return mutateDb((db) => {
+    const existingRest = db.restaurants.find((r) => r.id === entry.restaurantId);
+    if (existingRest) return existingRest;
+
+    const now = entry.createdAt || new Date().toISOString();
+    const freePlan = db.plans.find((p) => p.code === "free") || db.plans[0];
+
+    if (!db.users.some((u) => u.id === entry.userId)) {
+      db.users.push({
+        id: entry.userId,
+        email: entry.email,
+        full_name: entry.fullName,
+        phone: entry.phone,
+        password_hash: entry.passwordHash,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+
+    const restaurant: Restaurant = {
+      id: entry.restaurantId,
+      owner_id: entry.userId,
+      name: entry.restaurantName,
+      slug: entry.restaurantSlug,
+      description: `Welcome to ${entry.restaurantName}. Explore our freshly curated digital menu.`,
+      logo_url: "",
+      phone: entry.phone,
+      email: entry.email,
+      address: "",
+      city: "",
+      state: "",
+      google_maps_url: "",
+      opening_hours: "10:00 AM – 10:30 PM",
+      instagram_url: "",
+      website_url: "",
+      status: "active",
+      is_published: false,
+      has_unpublished_changes: true,
+      published_at: null,
+      created_at: now,
+      updated_at: now,
+    };
+    db.restaurants.push(restaurant);
+
+    if (!db.restaurant_members.some((m) => m.restaurant_id === entry.restaurantId && m.user_id === entry.userId)) {
+      db.restaurant_members.push({
+        id: generateId(),
+        restaurant_id: entry.restaurantId,
+        user_id: entry.userId,
+        role: "owner",
+        created_at: now,
+      });
+    }
+
+    if (!db.restaurant_settings.some((s) => s.restaurant_id === entry.restaurantId)) {
+      db.restaurant_settings.push({
+        id: generateId(),
+        restaurant_id: entry.restaurantId,
+        theme: "cafe",
+        primary_color: "#3E2723",
+        secondary_color: "#C8A27A",
+        currency_symbol: "₹",
+        show_unavailable_items: true,
+        updated_at: now,
+      });
+    }
+
+    if (!db.menu_categories.some((c) => c.restaurant_id === entry.restaurantId)) {
+      ["Starters", "Main Course", "Beverages"].forEach((catName, idx) => {
+        db.menu_categories.push({
+          id: generateId(),
+          restaurant_id: entry.restaurantId,
+          name: catName,
+          description: "",
+          display_order: idx + 1,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        });
+      });
+    }
+
+    if (!db.qr_codes.some((q) => q.restaurant_id === entry.restaurantId)) {
+      db.qr_codes.push({
+        id: generateId(),
+        restaurant_id: entry.restaurantId,
+        target_url: `${getBaseUrl()}/m/${entry.restaurantSlug}`,
+        scan_count: 0,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+
+    if (!db.subscriptions.some((s) => s.restaurant_id === entry.restaurantId) && freePlan) {
+      db.subscriptions.push({
+        id: generateId(),
+        restaurant_id: entry.restaurantId,
+        plan_id: freePlan.id,
+        plan_code: "free",
+        status: "active",
+        started_at: now,
+        renews_at: null,
+      });
+    }
+
+    return restaurant;
+  });
+}
+
+export function ensureOwnerRestaurantInDb(
+  session: OwnerSessionPayload,
+  registeredAccounts: RegisteredAccountEntry[] = []
+): Restaurant | null {
+  const db = getDb();
+  const existing = db.restaurants.find((r) => r.id === session.restaurantId);
+  if (existing) return existing;
+
+  const matched = registeredAccounts.find(
+    (a) => a.restaurantId === session.restaurantId || a.email.toLowerCase() === session.email.toLowerCase()
+  );
+  if (matched) {
+    return hydrateRegisteredAccountIntoDb(matched);
+  }
+
+  if (session.restaurantName && session.restaurantSlug) {
+    return hydrateRegisteredAccountIntoDb({
+      userId: session.userId,
+      email: session.email,
+      fullName: session.fullName,
+      phone: "",
+      passwordHash: "",
+      restaurantId: session.restaurantId,
+      restaurantName: session.restaurantName,
+      restaurantSlug: session.restaurantSlug,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  return null;
+}
+
+export async function getHydratedOwnerSession(): Promise<OwnerSessionPayload | null> {
+  const session = await getOwnerSession();
+  if (!session) return null;
+  const regAccounts = await getRegisteredAccountsFromCookie();
+  ensureOwnerRestaurantInDb(session, regAccounts);
+  return session;
 }

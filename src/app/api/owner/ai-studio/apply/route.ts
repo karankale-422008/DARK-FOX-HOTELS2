@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getOwnerSession } from "@/lib/auth";
 import {
+  getHydratedOwnerSession,
   mutateDb,
   appendAuditLog,
   publishRestaurantMenu,
@@ -47,7 +47,7 @@ const applyStudioSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

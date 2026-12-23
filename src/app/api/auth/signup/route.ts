@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { registerRestaurantOwner } from "@/lib/repository";
-import { createOwnerSessionToken, setOwnerSessionCookie } from "@/lib/auth";
+import { getDb, registerRestaurantOwner } from "@/lib/repository";
+import {
+  createOwnerSessionToken,
+  setOwnerSessionCookie,
+  appendRegisteredAccountCookie,
+} from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const signupSchema = z.object({
@@ -33,11 +37,31 @@ export async function POST(request: Request) {
     }
 
     const { userId, restaurant } = registerRestaurantOwner(parsed.data);
+    const db = getDb();
+    const createdUser = db.users.find((u) => u.id === userId);
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+
+    if (createdUser) {
+      await appendRegisteredAccountCookie({
+        userId,
+        email: normalizedEmail,
+        fullName: parsed.data.ownerName.trim(),
+        phone: parsed.data.phone.trim(),
+        passwordHash: createdUser.password_hash,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantSlug: restaurant.slug,
+        createdAt: restaurant.created_at,
+      });
+    }
+
     const token = createOwnerSessionToken({
       userId,
-      email: parsed.data.email.trim().toLowerCase(),
+      email: normalizedEmail,
       fullName: parsed.data.ownerName.trim(),
       restaurantId: restaurant.id,
+      restaurantName: restaurant.name,
+      restaurantSlug: restaurant.slug,
     });
     await setOwnerSessionCookie(token);
 

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
-import { getOwnerSession } from "@/lib/auth";
-import { getDb } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession } from "@/lib/repository";
 import { getBaseUrl } from "@/lib/utils";
 
 export async function GET() {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

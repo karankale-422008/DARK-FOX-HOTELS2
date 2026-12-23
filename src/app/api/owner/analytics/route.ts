@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { getOwnerSession } from "@/lib/auth";
-import { getDb, getRestaurantPlanCode } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, getRestaurantPlanCode } from "@/lib/repository";
 import { getTodayKey } from "@/lib/utils";
 
 export async function GET() {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

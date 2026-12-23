@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getOwnerSession } from "@/lib/auth";
-import { getDb, mutateDb } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, mutateDb } from "@/lib/repository";
 import { generateId } from "@/lib/utils";
 
 const categorySchema = z.object({
@@ -11,7 +10,7 @@ const categorySchema = z.object({
 });
 
 export async function GET() {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -23,7 +22,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { getOwnerSession } from "@/lib/auth";
 import {
   getDb,
+  getHydratedOwnerSession,
   mutateDb,
   getEffectiveAiCredentials,
   appendAiUsageLog,
@@ -363,7 +363,7 @@ function buildDemoStudioResult(
 }
 
 export async function POST(request: Request) {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

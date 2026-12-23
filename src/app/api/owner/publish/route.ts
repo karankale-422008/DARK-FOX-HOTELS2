@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getOwnerSession } from "@/lib/auth";
-import { getDb, publishRestaurantMenu } from "@/lib/repository";
+import { getDb, getHydratedOwnerSession, publishRestaurantMenu } from "@/lib/repository";
 
 export async function POST() {
-  const session = await getOwnerSession();
+  const session = await getHydratedOwnerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/lib/repository";
+import { getDb, hydrateRegisteredAccountIntoDb } from "@/lib/repository";
 import {
   createOwnerSessionToken,
   setOwnerSessionCookie,
+  getRegisteredAccountsFromCookie,
   verifyPassword,
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -35,18 +36,37 @@ export async function POST(request: Request) {
 
     const db = getDb();
     const email = parsed.data.email.toLowerCase();
-    const user = db.users.find((u) => u.email.toLowerCase() === email);
+    let user = db.users.find((u) => u.email.toLowerCase() === email);
+    let restaurant = user
+      ? (() => {
+          const membership = db.restaurant_members.find(
+            (m) => m.user_id === user!.id
+          );
+          return membership
+            ? db.restaurants.find((r) => r.id === membership.restaurant_id)
+            : db.restaurants.find((r) => r.owner_id === user!.id);
+        })()
+      : undefined;
+
+    // Fallback for newly registered accounts across serverless instances
+    if (!user) {
+      const regAccounts = await getRegisteredAccountsFromCookie();
+      const matched = regAccounts.find(
+        (a) => a.email.toLowerCase() === email
+      );
+      if (matched && verifyPassword(parsed.data.password, matched.passwordHash)) {
+        restaurant = hydrateRegisteredAccountIntoDb(matched);
+        const refreshedDb = getDb();
+        user = refreshedDb.users.find((u) => u.id === matched.userId);
+      }
+    }
+
     if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
       );
     }
-
-    const membership = db.restaurant_members.find((m) => m.user_id === user.id);
-    const restaurant = membership
-      ? db.restaurants.find((r) => r.id === membership.restaurant_id)
-      : db.restaurants.find((r) => r.owner_id === user.id);
 
     if (!restaurant) {
       return NextResponse.json(
@@ -60,6 +80,8 @@ export async function POST(request: Request) {
       email: user.email,
       fullName: user.full_name,
       restaurantId: restaurant.id,
+      restaurantName: restaurant.name,
+      restaurantSlug: restaurant.slug,
     });
     await setOwnerSessionCookie(token);
 
