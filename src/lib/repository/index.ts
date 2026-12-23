@@ -335,10 +335,42 @@ export async function publishRestaurantMenu(
     try {
       const sb = createSupabaseServiceClient();
       if (sb) {
-        await sb.from("restaurants").upsert(
+        const ownerEmail = result.restaurant.email || actorEmail;
+        // 1. Ensure user exists in public.users (required by restaurants.owner_id FK)
+        let effectiveOwnerId = result.restaurant.owner_id;
+        const { data: existingUser } = await sb
+          .from("users")
+          .select("id")
+          .eq("email", ownerEmail)
+          .maybeSingle();
+
+        if (existingUser?.id) {
+          effectiveOwnerId = existingUser.id;
+        } else {
+          await sb.from("users").upsert(
+            {
+              id: effectiveOwnerId,
+              email: ownerEmail,
+              full_name: result.restaurant.name,
+              phone: result.restaurant.phone || "",
+            },
+            { onConflict: "id" }
+          );
+        }
+
+        // 2. Upsert restaurant by slug and retrieve authoritative restaurant ID
+        const { data: existingRest } = await sb
+          .from("restaurants")
+          .select("id")
+          .eq("slug", result.restaurant.slug)
+          .maybeSingle();
+
+        const targetRestId = existingRest?.id || result.restaurant.id;
+
+        const { error: restErr } = await sb.from("restaurants").upsert(
           {
-            id: result.restaurant.id,
-            owner_id: result.restaurant.owner_id,
+            id: targetRestId,
+            owner_id: effectiveOwnerId,
             name: result.restaurant.name,
             slug: result.restaurant.slug,
             description: result.restaurant.description,
@@ -357,17 +389,37 @@ export async function publishRestaurantMenu(
             has_unpublished_changes: false,
             published_at: result.published_at,
           },
-          { onConflict: "slug" }
+          { onConflict: "id" }
         );
-        await sb.from("menu_versions").insert({
-          restaurant_id: result.restaurant.id,
-          version_number: result.version,
+
+        if (restErr) {
+          console.error("Supabase restaurant upsert error:", restErr.message);
+        }
+
+        // 3. Determine next version_number from Supabase to avoid unique constraint conflicts
+        const { data: latestVer } = await sb
+          .from("menu_versions")
+          .select("version_number")
+          .eq("restaurant_id", targetRestId)
+          .order("version_number", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const nextVer = (latestVer?.version_number || 0) + 1;
+
+        const { error: verErr } = await sb.from("menu_versions").insert({
+          restaurant_id: targetRestId,
+          version_number: nextVer,
           snapshot: result.snapshot,
-          published_by: actorUserId,
+          published_by: effectiveOwnerId,
         });
+
+        if (verErr) {
+          console.error("Supabase menu_versions insert error:", verErr.message);
+        }
       }
-    } catch {
-      // Non-fatal fallback to local/demo store
+    } catch (err) {
+      console.error("Supabase publish sync error:", err);
     }
   }
 
