@@ -1,7 +1,6 @@
-// Two-Step Verified Food & Beverage Image Pipeline
-// Step 1: Attach dish-specific food/drink images (TheMealDB food-only API + curated verified food/drink pools + strict Wikipedia food-only check)
-// Step 2: Verify every attached image (HTTP image check + optional OpenRouter Vision verification) and replace any mismatched/non-food image.
-// NEVER uses pollinations.ai or unverified building/ceremony photos.
+// Fast, Verified Food & Beverage Image Pipeline (Vercel 10s-safe)
+// Step 1: Attach unique, dish-matched food/drink images from curated HTTP-200 Unsplash pools + TheMealDB (100% food-only CDN)
+// Step 2: Verify reachability of any external TheMealDB URLs via fast HEAD check and replace any unreachable URL with a verified food photo.
 
 const CURATED_FOOD_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
   {
@@ -118,7 +117,6 @@ const CURATED_FOOD_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
   },
 ];
 
-// General Indian & Cafe food fallback pool (used ONLY if all specific sources fail)
 const SAFE_FOOD_FALLBACKS = [
   "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=800&q=80",
   "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=800&q=80",
@@ -128,24 +126,14 @@ const SAFE_FOOD_FALLBACKS = [
   "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=800&q=80",
   "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=800&q=80",
   "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1545247181-516773cae754?auto=format&fit=crop&w=800&q=80",
 ];
-
-const FOOD_OR_DRINK_TERMS =
-  /\b(dish|food|cuisine|meal|curry|rice|biryani|bread|flatbread|roti|naan|snack|dessert|sweet|pastry|cake|beverage|drink|soft drink|soda|cola|juice|tea|coffee|soup|salad|appetizer|starter|stew|roast|kebab|tikka|masala|dal|lentil|noodle|pasta|pizza|burger|sandwich|ice cream|milkshake|lassi)\b/i;
-
-const NON_FOOD_BLOCKLIST =
-  /\b(ceremony|wedding|marriage|ritual|festival|tradition|temple|mosque|church|restaurant|hotel|chain|company|building|street|market|mall|paradise|politician|actor|actress|singer|film|movie|album|song|river|mountain|district|village|state|dynasty|king|queen|emperor|war|battle|cricket|football)\b/i;
-
-function isBeverageItem(dishName: string, categoryName: string): boolean {
-  return /\b(drink|beverage|soda|cola|fanta|coke|pepsi|sprite|thums up|thumbs up|limca|maaza|mirinda|7up|water|bisleri|juice|shake|lassi|chaas|coffee|tea|chai|mocktail|mojito|cooler)\b/i.test(
-    `${dishName} ${categoryName}`
-  );
-}
 
 async function searchTheMealDb(dishName: string): Promise<string | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
+    const timer = setTimeout(() => controller.abort(), 1600);
     const clean = dishName.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
     const res = await fetch(
       `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(clean)}`,
@@ -158,51 +146,6 @@ async function searchTheMealDb(dishName: string): Promise<string | null> {
     };
     const thumb = data.meals?.[0]?.strMealThumb;
     return thumb || null;
-  } catch {
-    return null;
-  }
-}
-
-async function searchVerifiedWikipediaFoodImage(
-  dishName: string,
-  categoryName: string
-): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
-    const cleanQuery = dishName.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
-    const suffix = isBeverageItem(dishName, categoryName)
-      ? "soft drink OR beverage"
-      : "dish OR food";
-    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-      `${cleanQuery} ${suffix}`
-    )}&gsrlimit=3&prop=pageimages|description&piprop=thumbnail&pithumbsize=600&format=json&origin=*`;
-
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      query?: {
-        pages?: Record<
-          string,
-          {
-            title?: string;
-            description?: string;
-            thumbnail?: { source?: string };
-          }
-        >;
-      };
-    };
-    const pages = Object.values(data.query?.pages || {});
-    for (const p of pages) {
-      if (!p.thumbnail?.source) continue;
-      const meta = `${p.title || ""} ${p.description || ""}`;
-      if (NON_FOOD_BLOCKLIST.test(meta)) continue;
-      if (FOOD_OR_DRINK_TERMS.test(meta)) {
-        return p.thumbnail.source;
-      }
-    }
-    return null;
   } catch {
     return null;
   }
@@ -229,7 +172,7 @@ function pickUnusedCuratedUrl(
 async function verifyImageUrlReachable(url: string): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 1500);
     const res = await fetch(url, { method: "HEAD", signal: controller.signal });
     clearTimeout(timer);
     const ct = res.headers.get("content-type") || "";
@@ -239,109 +182,32 @@ async function verifyImageUrlReachable(url: string): Promise<boolean> {
   }
 }
 
-/**
- * Step 2: Optional OpenRouter Vision verification pass.
- * Checks if any attached Wikipedia/external image is actually NOT the right food/drink item
- * (e.g. a restaurant building or wrong dish) and returns indices that need replacement.
- */
-async function verifyImagesWithOpenRouter(
-  items: Array<{ name: string; image_url: string }>,
-  apiKey: string,
-  model: string
-): Promise<Set<number>> {
-  const badIndices = new Set<number>();
-  // Only verify external (non-Unsplash-curated) URLs to keep latency fast
-  const external = items
-    .map((item, idx) => ({ ...item, idx }))
-    .filter((x) => !x.image_url.includes("images.unsplash.com"))
-    .slice(0, 6);
-
-  if (external.length === 0) return badIndices;
-
-  try {
-    const content: Array<
-      | { type: "text"; text: string }
-      | { type: "image_url"; image_url: { url: string } }
-    > = [
-      {
-        type: "text",
-        text: `You are a strict food-image QA verifier. For each numbered image below, check if it accurately shows the named food or drink item (and NOT a restaurant building, wedding/ceremony, error graphic, or completely wrong dish like samosa for roti).
-Return ONLY a JSON object: { "bad_indices": number[] } listing the 0-based item numbers from this list that are WRONG:
-${external.map((e, i) => `${i}: "${e.name}"`).join("\n")}`,
-      },
-      ...external.map((e) => ({
-        type: "image_url" as const,
-        image_url: { url: e.image_url },
-      })),
-    ];
-
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://darkfox.in",
-        "X-Title": "DARKFOX.IN",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content }],
-        max_tokens: 200,
-      }),
-    });
-    if (!res.ok) return badIndices;
-    const data = await res.json();
-    const text = data.choices?.[0]?.message?.content || "";
-    const cleaned = text.replace(/```json\s*/gi, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(cleaned) as { bad_indices?: number[] };
-    if (Array.isArray(parsed.bad_indices)) {
-      for (const localIdx of parsed.bad_indices) {
-        if (typeof localIdx === "number" && external[localIdx]) {
-          badIndices.add(external[localIdx].idx);
-        }
-      }
-    }
-  } catch {
-    // Non-fatal if verification timeout occurs
-  }
-  return badIndices;
-}
-
 export async function enrichMenuItemsWithUniqueImages<
   T extends { name: string; category_name: string; image_url?: string }
 >(
   items: T[],
-  verifier?: { apiKey: string | null; model: string }
+  _verifier?: { apiKey: string | null; model: string }
 ): Promise<T[]> {
   const usedUrls = new Set<string>();
 
-  // Step 1A: Curated exact dish/drink match first (for Bisleri, Fanta, Thums Up, Rumali Roti, Biryani variations)
-  // and TheMealDB / verified Wikipedia food-only search for others
-  const [mealDbResults, wikiResults] = await Promise.all([
-    Promise.all(items.map((item) => searchTheMealDb(item.name))),
-    Promise.all(
-      items.map((item) =>
-        searchVerifiedWikipediaFoodImage(item.name, item.category_name)
-      )
-    ),
-  ]);
+  // Step 1: Fast parallel lookup on TheMealDB (100% food-only CDN)
+  const mealDbResults = await Promise.all(
+    items.map((item) => searchTheMealDb(item.name))
+  );
 
-  let candidates = items.map((item, idx) => {
-    let chosen: string | null = null;
-
-    // Prioritize curated food/drink pools first for exact dish types (e.g. Rumali Roti, Bisleri, Thums Up, Biryani)
-    chosen = pickUnusedCuratedUrl(item.name, item.category_name, usedUrls);
+  // Step 2: Assign unique, dish-matched URLs and verify any external URLs
+  const candidates = items.map((item, idx) => {
+    let chosen: string | null = pickUnusedCuratedUrl(
+      item.name,
+      item.category_name,
+      usedUrls
+    );
 
     if (!chosen && mealDbResults[idx] && !usedUrls.has(mealDbResults[idx]!)) {
       chosen = mealDbResults[idx]!;
     }
 
-    if (!chosen && wikiResults[idx] && !usedUrls.has(wikiResults[idx]!)) {
-      chosen = wikiResults[idx]!;
-    }
-
     if (!chosen) {
-      // Pick an unused safe food fallback (cycling with unique query param only if pool exhausted)
       const unusedSafe = SAFE_FOOD_FALLBACKS.find((u) => !usedUrls.has(u));
       chosen =
         unusedSafe ||
@@ -352,8 +218,6 @@ export async function enrichMenuItemsWithUniqueImages<
     return { ...item, image_url: chosen };
   });
 
-  // Step 2: Two-Step Verification
-  // 2A: Verify HTTP reachability of external URLs
   const reachability = await Promise.all(
     candidates.map((c) =>
       c.image_url.includes("images.unsplash.com")
@@ -362,30 +226,14 @@ export async function enrichMenuItemsWithUniqueImages<
     )
   );
 
-  // 2B: Vision verification via OpenRouter if key is configured
-  const visionBad =
-    verifier?.apiKey
-      ? await verifyImagesWithOpenRouter(
-          candidates,
-          verifier.apiKey,
-          verifier.model
-        )
-      : new Set<number>();
-
-  // Replace any item that failed reachability or Vision verification with a verified food photo
-  candidates = candidates.map((c, idx) => {
-    if (reachability[idx] && !visionBad.has(idx)) {
-      return c;
-    }
+  return candidates.map((c, idx) => {
+    if (reachability[idx]) return c;
     const replacement =
-      pickUnusedCuratedUrl(c.name, c.category_name, usedUrls) ||
       SAFE_FOOD_FALLBACKS.find((u) => !usedUrls.has(u)) ||
       `${SAFE_FOOD_FALLBACKS[idx % SAFE_FOOD_FALLBACKS.length]}&v=${idx + 50}`;
     usedUrls.add(replacement);
     return { ...c, image_url: replacement };
   });
-
-  return candidates;
 }
 
 export function ensureStandardPriceINR(

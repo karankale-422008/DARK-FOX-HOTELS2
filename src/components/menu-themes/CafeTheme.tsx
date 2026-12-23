@@ -210,6 +210,7 @@ export function CafeTheme({
                           src={item.image_url}
                           alt={item.name}
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           className="w-24 h-24 rounded-xl object-cover shrink-0 bg-[#F3ECE2]"
                         />
                       )}
