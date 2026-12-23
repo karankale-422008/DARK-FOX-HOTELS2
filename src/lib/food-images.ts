@@ -1,7 +1,8 @@
-// Finds a UNIQUE, dish-specific, high-quality food/beverage image URL for every menu item:
-// 1. Live Wikipedia/Wikimedia Commons search for the exact dish/brand name (e.g. "Thums Up", "Hyderabadi biryani")
-// 2. Multi-variation curated photography pools (never reusing the same URL twice in a menu)
-// 3. Dish-specific AI-generated food/drink photography with unique seed per item
+// Finds a UNIQUE, strictly food/beverage-verified image URL for every menu item:
+// 1. Live Wikipedia search WITH food/drink context + strict food-description verification
+//    (rejects ceremonies, weddings, places, people, movies, etc.)
+// 2. Multi-variation curated food/drink photography pools (never reusing the same URL twice)
+// 3. Dish-specific AI food/beverage photography with explicit "only food/drink, no people/ceremony" prompt
 
 const CURATED_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
   {
@@ -95,24 +96,54 @@ const CURATED_POOLS: Array<{ keywords: string[]; urls: string[] }> = [
   },
 ];
 
-async function searchWikipediaImage(dishName: string): Promise<string | null> {
+const FOOD_OR_DRINK_TERMS =
+  /\b(dish|food|cuisine|meal|curry|rice|biryani|bread|flatbread|snack|dessert|sweet|pastry|cake|beverage|drink|soft drink|soda|cola|juice|tea|coffee|soup|salad|appetizer|starter|stew|roast|kebab|tikka|masala|dal|lentil|noodle|pasta|pizza|burger|sandwich|ice cream|milkshake|lassi|indian|mughlai|chinese|italian)\b/i;
+
+const NON_FOOD_BLOCKLIST =
+  /\b(ceremony|wedding|marriage|ritual|festival|tradition|temple|mosque|church|politician|actor|actress|singer|film|movie|album|song|river|mountain|district|village|state|dynasty|king|queen|emperor|war|battle|cricket|football)\b/i;
+
+function isBeverageItem(dishName: string, categoryName: string): boolean {
+  return /\b(drink|beverage|soda|cola|fanta|coke|pepsi|sprite|thums up|thumbs up|limca|maaza|mirinda|7up|water|juice|shake|lassi|chaas|coffee|tea|chai|mocktail|mojito|cooler)\b/i.test(
+    `${dishName} ${categoryName}`
+  );
+}
+
+async function searchVerifiedWikipediaFoodImage(
+  dishName: string,
+  categoryName: string
+): Promise<string | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     const cleanQuery = dishName.replace(/[^a-zA-Z0-9\s]/g, " ").trim();
+    const suffix = isBeverageItem(dishName, categoryName)
+      ? "drink OR beverage OR soda"
+      : "dish OR food OR cuisine";
     const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-      cleanQuery
-    )}&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=600&format=json&origin=*`;
+      `${cleanQuery} ${suffix}`
+    )}&gsrlimit=3&prop=pageimages|description&piprop=thumbnail&pithumbsize=600&format=json&origin=*`;
 
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      query?: { pages?: Record<string, { thumbnail?: { source?: string } }> };
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            description?: string;
+            thumbnail?: { source?: string };
+          }
+        >;
+      };
     };
     const pages = Object.values(data.query?.pages || {});
     for (const p of pages) {
-      if (p.thumbnail?.source) {
+      if (!p.thumbnail?.source) continue;
+      const meta = `${p.title || ""} ${p.description || ""}`;
+      if (NON_FOOD_BLOCKLIST.test(meta)) continue;
+      if (FOOD_OR_DRINK_TERMS.test(meta)) {
         return p.thumbnail.source;
       }
     }
@@ -145,7 +176,10 @@ function buildGeneratedFoodImageUrl(
   categoryName: string,
   seed: number
 ): string {
-  const prompt = `realistic commercial food photography of ${dishName}, ${categoryName}, plated in a restaurant, crisp focus, warm appetizing lighting`;
+  const prompt = isBeverageItem(dishName, categoryName)
+    ? `commercial beverage photography of chilled ${dishName} cold drink in a glass with ice cubes and bottle on a restaurant table, crisp focus, studio lighting, only beverage`
+    : `close-up restaurant food photography of ${dishName} (${categoryName}) dish plated in a serving bowl on a dining table, appetizing, warm lighting, only food, no people`;
+
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(
     prompt
   )}?width=600&height=600&seed=${seed}&nologo=true`;
@@ -156,9 +190,11 @@ export async function enrichMenuItemsWithUniqueImages<
 >(items: T[]): Promise<T[]> {
   const usedUrls = new Set<string>();
 
-  // 1. Fetch Wikipedia images for all items in parallel first
+  // 1. Fetch strictly food/beverage-verified Wikipedia images in parallel
   const wikiResults = await Promise.all(
-    items.map((item) => searchWikipediaImage(item.name))
+    items.map((item) =>
+      searchVerifiedWikipediaFoodImage(item.name, item.category_name)
+    )
   );
 
   // 2. Assign unique images sequentially so no two items share the same URL
@@ -200,7 +236,7 @@ export function ensureStandardPriceINR(
   }
   const hay = `${dishName} ${categoryName}`.toLowerCase();
   if (/water|bisleri|aquafina|kinley/.test(hay)) return 20;
-  if (/fanta|coke|coca|pepsi|sprite|thums|limca|maaza|slice|mirinda|7up|soda|cold drink|soft drink/.test(hay)) {
+  if (/fanta|coke|coca|pepsi|sprite|thums|thumbs|limca|maaza|slice|mirinda|7up|soda|cold drink|soft drink/.test(hay)) {
     return 40;
   }
   if (/lassi|chaas|buttermilk|tea|chai|coffee/.test(hay)) return 60;
